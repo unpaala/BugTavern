@@ -1,0 +1,23 @@
+# Third-party packages for the DESKTOP WINDOW only (python main.py ui / bt.cmd ui).
+# Tested on Windows x64 + Python 3.11. ASCII-only on purpose: pip decodes this file with the
+# system locale on some Windows setups (GBK on zh-CN), so non-ASCII comments break the install.
+#
+#   Base layer (CLI + browser panel `serve`): Python standard library only, nothing to install.
+#   Desktop layer (window shell + tray): this file.
+#
+# Install: .venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
+
+# ---- direct dependencies (the three the code imports) ----
+pywebview==6.2.1          # window shell (renders with the system WebView2 runtime)
+pystray==0.19.5           # tray icon
+Pillow==13.0.0            # imaging (also required by pystray)
+
+# ---- transitive dependencies of the three above, pinned as well so a fresh install is identical ----
+pythonnet==3.2.1          # pywebview (Windows)
+clr-loader==0.3.1        # pythonnet
+cffi==2.1.1              # clr-loader
+pycparser==3.12          # cffi
+bottle==0.13.5           # pywebview
+proxy-tools==0.1.0       # pywebview
+six==1.17.0              # pystray
+typing_extensions==4.16.0    # pywebview

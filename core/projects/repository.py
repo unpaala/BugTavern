@@ -1,0 +1,13 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+from typing import Protocol
+
+from .model import Project
+
+
+class ProjectRepository(Protocol):
+    def add_project(self, project: Project) -> None: ...
+    def get_project(self, code: str) -> Project | None: ...
+    def list_projects(self) -> list[Project]: ...
+    def remove_project(self, code: str) -> None: ...

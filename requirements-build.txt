@@ -1,0 +1,12 @@
+# Build-only dependencies for tools/build_portable.py (not runtime dependencies of BugTavern).
+# Builds the Windows x64 onedir portable ZIP with the desktop dependencies pinned in
+# requirements-desktop.txt. ASCII-only (same locale reason as requirements-desktop.txt).
+-r requirements-desktop.txt
+
+# PyInstaller and its pinned transitive tooling (versions verified with the #86 portable build).
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+altgraph==0.17.5
+packaging==26.4
+pefile==2024.8.26
+pywin32-ctypes==0.2.3
