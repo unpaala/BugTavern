@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logomark.png" alt="BugTavern app icon" width="120" height="120">
+</p>
+
 # BugTavern
 
 [简体中文 (SC)](README.SC.md) · [繁體中文 (TC)](README.TC.md) · **English (EN)**
@@ -28,37 +32,35 @@ New repositories start with four card types: **Bug**, **Add**, **Imp** (improvem
 
 ### #17 · Fix a bug | The most profitable thing in my bakery is the Load button
 
-**Open · Keep the save that makes money**
+**Open · Report the bug and hand it to Pip**
 
 You’re building a bakery sim on your own. At closing time you have 860 coins, including 240 from today’s bread sales. Save, quit, continue. Your balance is now 1,100. Save and reload again. 1,340.
 
-You open a P0 card in Bakery Row, attach the original save and paste two screenshots into the update.
-
-> [closing.png] shows 860 after settlement. [reload.png] shows the same day with an extra 240 in the till. Try a copy of [friday-night.sav]. Keep the original intact.
+You open a P0 card in Bakery Row, write down the amounts, and assign it to Pip, an AI assistant you’ve set up. You haven’t attached a save yet.
 
 That’s a better lead than “economy broken.” Even if you stop here tonight, you won’t have to play from opening day to reproduce it.
 
-**In Progress · Let your assistant try a copy**
+**Blocked · Pip needs the save before it can reproduce**
 
-You assign the card to Pip, an AI assistant you’ve set up, and ask it to get started. Pip takes it on and posts a finding under its own name.
+Pip checks the card and the project folder, can’t find a save to try, and hasn’t reproduced the bug yet. It marks the card **Blocked** and assigns it back to you with a precise request: “The Friday-night save, after closing, before opening the next day.”
 
-> Reproduced. Loading the save pays out the daily sales again. I need to check whether saves from the previous demo tell us if the day has already been settled.
+**In Progress · You attach the save, and Pip reproduces, fixes and reports back**
 
-**Blocked · Only you have the missing piece**
+You find the save in a backup, attach `friday-night.sav` to the same card and reassign it to Pip. The amounts, the request and your reply are still there. Even in a new chat, you can skip the story of the mysterious 240 coins.
 
-Pip can’t find an older save. It marks the card **Blocked** and assigns it back to you with a precise request: “Previous demo build, after closing, before opening the next day.”
+Only now, with the save in hand, does Pip reproduce the bug on a copy: loading the save pays out the daily sales again. Pip fixes the settlement logic and reports the verification results: loading the same save three times keeps the balance at 860, and a settled save from the previous demo no longer double-counts. Then it assigns the card back to you for review, still **In Progress**.
 
-You find one in a backup, attach it to the same card and assign it back to Pip. The steps, amounts and screenshots are still there. Even in a new chat, you can skip the story of the mysterious 240 coins.
+![BugTavern card #17 in Bakery Row, In Progress and assigned to Alex, showing the full timeline: Alex reports the double payout, Pip asks for the missing save and blocks the card, Alex attaches friday-night.sav, and Pip reproduces on a copy, fixes it and hands it back for review](assets/readme/bakery-row-17.png)
 
-**Closed · Tomorrow’s bread still has to earn money**
-
-Pip posts the changes and test results, then hands the card back for you to check.
+*The app lists updates newest first. Read this screenshot from the bottom up: report → missing save → attach the save → reproduced, fixed and handed back.*
 
 | Try this | Expected result |
 | --- | --- |
 | Reload the same save three times | Balance stays at 860 |
 | Load a settled day from the old demo | No second payout |
 | Sell bread the next day and close up | New earnings arrive exactly once |
+
+**Closed · Tomorrow’s bread still has to earn money**
 
 You try the last one yourself before marking it **Closed**. Next time you rewrite the settlement logic, you’ve got a ready-made test plan.
 
@@ -94,6 +96,8 @@ You change **#24 from Closed back to Open**. That’s how you reopen a card. You
 
 > Mark the detour on the map itself. One tap should show a photo of the junction and which way to turn. Put the date checked beside the note. Last year’s observation shouldn’t look like a promise about tonight.
 
+![BugTavern card #24 in Midnight Walks, Open after being reopened from Closed and assigned to Pip, showing the friend's screenshot and the new detour requirement](assets/readme/midnight-walks-24.png)
+
 **Closed · This time, let the reader find the turn**
 
 You send the page to a friend who’s never walked the route, without any hints. They point to the turn on the map and find the date of the last visit.
@@ -124,6 +128,8 @@ You add a comment under the recording: “Almost. As soon as I press Enter I sho
 
 Pip attaches the second recording and keyboard test results, then assigns the card back to you. You open the unfinished email and repeat the steps.
 
+![BugTavern card #31 in Quick Note, In Progress and assigned to Alex, showing Pip's second screen recording and keyboard test results](assets/readme/quick-note-31.png)
+
 Enter. Your fingers keep moving. The next sentence appears in the email.
 
 Now it’s done. If anyone asks why the capture box doesn’t even have a date field, those two clips make a better case than “keep it simple.”
@@ -136,9 +142,11 @@ Now it’s done. If anyone asks why the capture box doesn’t even have a date f
 
 Say it to an assistant you’ve already set up. The save file, expected result and priority are on the card. You can open a fresh chat without having to explain the whole thing again.
 
-Rewind to the morning before you fixed the Bakery Row bug. The night before, Pip wrote “I’ll finish testing tomorrow” on the card. Nobody has replied since, but the card is still assigned to Pip. That one sentence is enough to get Pip back on the trail of the extra 240 coins.
+Rewind to the morning before Pip fixed the Bakery Row bug. The night before, Pip wrote “I’ll finish testing tomorrow” on the card. Nobody has replied since, but the card is still assigned to Pip. That one sentence is enough to get Pip back on the trail of the extra 240 coins.
 
-If Pip needs an older save, it adds a note specifying which one, marks it **Blocked** and assigns it back to you. Open **Workbench** to see what’s missing. Attach the save and reassign the card to Pip. Next time, Pip can find the file in your latest update. You don’t even have to paste the filename into chat. Once the save is there and the fix is done, Pip posts the test results on the card and hands it back to you for review, still **In Progress**. You try it and mark it **Closed**.
+If Pip needs a missing piece such as the save file, it adds a note saying which one, marks the card **Blocked** and assigns it back to you. Open **Workbench** to see what it’s waiting for. The screenshot below is the step 2 moment from #17: the card is blocked until you attach the missing save. Attach the save and reassign the card to Pip. Next time, Pip can find the file in your latest update. You don’t even have to paste the filename into chat. Once the save is there and the fix is done, Pip posts the test results on the card and hands it back to you for review, still **In Progress**. You try it and mark it **Closed**.
+
+![BugTavern Workbench showing two cards assigned to Alex at step 2 of Bakery Row #17: Bakery Row #17 is Blocked and waiting for you to attach the missing save, and Quick Note #31 is In Progress for review](assets/readme/workbench-overview.png)
 
 You can still pick a particular task: “Start with #31 in Quick Note.” Different repositories can each have a #31, so include the project name.
 
