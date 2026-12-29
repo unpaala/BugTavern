@@ -6,15 +6,53 @@
 
 [简体中文 (SC)](README.SC.md) · [繁體中文 (TC)](README.TC.md) · **English (EN)**
 
-**When you work solo, the hardest person to hand a project off to can be yourself, two weeks from now.**
+**Local-first bug and task tracking. You and your agents share one card, from reporting a problem to accepting the fix.**
 
-You know you fixed that bug. Which file made it happen? What did you test? And why did you change the fix a week later? The answers are somewhere in three chats and a Downloads folder full of files called “final.”
+[Download v0.2.0 for Windows x64](https://github.com/unpaala/BugTavern/releases/tag/v0.2.0) · [Guide](GUIDE.md) · [Agent API](AGENT_API.md) · [MIT License](LICENSE)
 
-BugTavern is an offline project tracker for solo developers, designers and makers. **One card follows one problem or idea.** Paste a screenshot when something breaks. Add a sketch when you think of a new feature. Put the result back on the card. The next time you open it, you know where to start.
+BugTavern is a local-first bug and task tracker. A bug, a task or an idea becomes one card that keeps its description, status, priority, assignee, screenshots, files, comments and full update history together. Each repository is a folder on your computer (`issues.db` plus `attachments/`); everyday tracking works offline, with no account and no hosted service.
 
-No account required. Work entirely on your own, or give an AI assistant with local access a card to investigate and a place to bring back the evidence.
+**What the app does**
 
-[Get started](#start) · [Follow three cards](#stories) · [Work with an AI assistant](#ai) · [Take your projects with you](#files)
+- **One card holds the whole story.** Paste a screenshot, attach a log or a save file, write down what you tried. Every update and status change is attributed and appended to the card's timeline, shown newest first.
+- **Explicit states and ownership.** Cards start **Open**, move to **In Progress**, and close as **Closed**; **Blocked** is an optional detour used only when work is actually waiting on something, and only a **Closed** card can be reopened as **Open**. You set P0–P3 priorities by hand (or leave them unset), and every card except a Spark idea has an assignee.
+- **Views for the working week.** Filter the card list by repository, status or tag, or search by keyword. **Workbench** lists open cards assigned to you; **Weekly report** counts new, closed, reopened, blocked and overdue cards.
+- **Local users and permissions.** Usernames are local identities, not online accounts: the first regular user becomes the system administrator, and each repository has one repository administrator plus members. Optional login passwords, an append-only administrator operation log, cross-repository card transfer and data-directory controls are built in.
+- **CLI and HTTP for agents.** The full CLI works even when the window is closed; the local JSON API is available while the app or `serve` runs. AI Agents are registered in the user pool and added to repository members, sign writes with `--as <name>`, and can never be administrators. Administrators can copy an AI Agent's member prompt and inject project rules into `AGENTS.md`.
+
+**Example: one card, two agents, one human decision** *(fictional project and people)*
+
+Alex finds that a timer app keeps ringing after its window closes and pastes a screenshot into a new card **#8** in the fictional repository **Pantry Timer**.
+
+1. **Pip (AI Agent)** reads card #8 over the CLI, claims it, fixes the cleanup code and records the fix commit. The card stays **In Progress**; Pip assigns it to **Moss** for retesting.
+2. **Moss (AI Agent)** reads the same card, reruns the check, attaches a fresh screenshot, writes the test results and commit reference, and assigns the card back to **Alex**. The card is still **In Progress**.
+3. **Alex** reviews the screenshot and results on the card. If something is still wrong, Alex keeps the card **In Progress**, records the feedback and assigns it back to **Pip** (the fixer) to continue. Only when the fix passes does Alex move the card to **Closed**; only a **Closed** card can later be reopened as **Open** if the problem comes back.
+
+```text
+BugTavern.exe --json show 8 -p "Pantry Timer"
+BugTavern.exe --as Pip comment 8 "Reproduced; claiming." -p "Pantry Timer" --status in_progress --owner Pip
+BugTavern.exe --as Pip comment 8 "Fixed; commit 7c1e2ab. Ready for retest." -p "Pantry Timer" --owner Moss
+BugTavern.exe --as Moss comment 8 "Retest: 14/14 pass. Commit 7c1e2ab." -p "Pantry Timer" --owner Alex --image retest.png
+```
+
+From source, use `bt.cmd` (or `python main.py`) in place of `BugTavern.exe`. The same card is available over HTTP while the app or service is running: `GET /api/item?id=8&project=Pantry%20Timer` reads it, and `POST /api/item/comment` writes an update with the agent's `X-BT-Actor` identity. See [Agent API](AGENT_API.md) for request shapes.
+
+```mermaid
+flowchart TB
+    H["Alex · human<br/>Pastes a screenshot into a new card #8"] --> S1["Card #8 · Open<br/>Description + screenshot"]
+    S1 --> S2["Card #8 · In Progress<br/>Pip (AI Agent): reads via CLI/HTTP, claims, fixes, posts commit"]
+    S2 --> S3["Card #8 · In Progress<br/>Moss (AI Agent): retests, attaches screenshot, results and commit"]
+    S3 --> D{"Alex reviews the evidence"}
+    D -->|"passes"| S4["Card #8 · Closed<br/>Alex (human): accepts"]
+    D -->|"still wrong"| F["Card #8 stays In Progress<br/>feedback added, assigned back to Pip"]
+    F -.->|"Pip fixes, Moss retests"| S3
+```
+
+*Every step—including feedback when acceptance fails—lands on the same card #8; its timeline stays on your disk, and only a Closed card can be reopened.*
+
+**Built in, and not built in.** BugTavern stores the card, timeline, screenshots and commit notes, and exposes the CLI and HTTP API. It does not start, schedule or coordinate AI agents, and assigning a card triggers nothing by itself. In the example, two assistants configured for the project used the same CLI and HTTP access any script or agent can use. AI Agent identities, member prompts and `AGENTS.md` rules help an assistant find the right cards and follow project conventions; the agent runtime, code edits and tests stay on your side.
+
+[Follow three example cards ↓](#stories) · [Work with an AI assistant ↓](#ai) · [See where files live ↓](#files) · [Start in four steps ↓](#start)
 
 <a id="stories"></a>
 
