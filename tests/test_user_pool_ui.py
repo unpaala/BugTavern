@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""台账 #84（2026-12-20 用户）：用户池 / 仓库成员的界面 —— 纯函数用 node 实测 + 源码接线检查。
+"""用户池 / 仓库成员的界面 —— 纯函数用 node 实测 + 源码接线检查。
 
-  · 只有 AI Agent 用户右键才有「查看提示词…」（普通用户没有）；
-  · 我的用户名没有「改类型」，仓库最后一个成员没有「从本仓库移除」；
-  · chip 上带类型标记（AI / 我）、最后一个成员没有 × 删除按钮；
-  · 设置页「我的用户名」下面有可折叠的「用户管理」条；仓库成员只能从池子里挑；
-  · 输入框按 Enter 提交要避开中文输入法选字的 Enter（isComposing）。
+ · 只有 AI Agent 用户右键才有「查看提示词…」（普通用户没有）；
+ · 我的用户名没有「改类型」，仓库最后一个成员没有「从本仓库移除」；
+ · chip 上带类型标记（AI / 我）、最后一个成员没有 × 删除按钮；
+ · 设置页「我的用户名」下面有可折叠的「用户管理」条；仓库成员只能从池子里挑；
+ · 输入框按 Enter 提交要避开中文输入法选字的 Enter（isComposing）。
 
 没装 node 时跳过 JS 实测（不拖累纯 Python 环境）。
 """
@@ -27,7 +27,7 @@ I18N_JSON = os.path.join(ROOT, "adapters", "ui", "i18n.json")
 
 def _run_js(*cases):
     """cases: (fn_name, [args...]) -> [result, ...]。没装 node 返回 None。
-    台账 #85 起 app.js 的文案走三语键表（T = BTI18N.t）：这里按缺省简体装同一份运行时 + 键表。"""
+ 起 app.js 的文案走三语键表（T = BTI18N.t）：这里按缺省简体装同一份运行时 + 键表。"""
     src = open(APP_JS, encoding="utf-8").read()
     esc = re.search(r"^const esc = .*$", src, re.M)
     assert esc, "app.js 里找不到 esc"
@@ -76,7 +76,7 @@ def test_user_menu_acts_only_agents_get_prompt():
     assert user == ["rename", "kind", "repos"], user
     assert agent == ["prompt", "rename", "kind", "repos"], agent
     assert selfpool == ["rename", "repos"], selfpool
-    # 仓库设置 → 仓库成员：2026-12-20 23:13 用户定 —— 只留「查看提示词…」（仅 AI Agent）与「从本仓库移除」
+    # 仓库设置 → 仓库成员： —— 只留「查看提示词…」（仅 AI Agent）与「从本仓库移除」
     assert selflast == [], "仓库里最后一位普通成员：没有可做的操作"
     assert userlast == []
     assert agentlast == ["prompt"], "仓库里最后一位 AI Agent：只剩查看提示词"
@@ -90,7 +90,7 @@ def test_user_menu_acts_only_agents_get_prompt():
 
 
 def test_prompt_global_default_by_source():
-    """台账 #84 跟进：仓库设置打开提示词默认不勾全局；软件设置（用户管理）打开默认勾全局。"""
+    """仓库设置打开提示词默认不勾全局；软件设置（用户管理）打开默认勾全局。"""
     got = _run_js(
         ("promptGlobalDefault", ["repo"]),
         ("promptGlobalDefault", ["user"]),
@@ -180,7 +180,7 @@ def test_ui_wiring_for_user_pool():
 
     # 新增用户对话框：名字 + 类型二选一（原生 radio + accent-color）
     assert 'id="dlgChoice"' in html and 'id="dlgList"' in html
-    # 普通用户 / AI Agent 的文案在键表里（#85 三语）；对话框按 userkind.* 取词
+    # 普通用户 / AI Agent 的文案在键表里；对话框按 userkind.* 取词
     table = json.load(open(I18N_JSON, encoding="utf-8"))
     assert table["zh-CN"]["userkind.user"] == "普通用户" and table["zh-CN"]["userkind.agent"] == "AI Agent"
     assert 'name="dlgChoice"' in src and '"userkind.user"' in src and '"userkind.agent"' in src

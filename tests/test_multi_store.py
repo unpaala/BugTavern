@@ -11,8 +11,11 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
+from _isolation import isolated_env                              # noqa: E402
 from adapters.multi_store import MultiStore                         # noqa: E402
 from adapters.workspaces import Workspaces                          # noqa: E402
 from core.items.use_case import ItemBoard                           # noqa: E402
@@ -36,7 +39,7 @@ def _add(ms: MultiStore, code: str, db_path: str | None = None) -> str:
 
 
 def test_db_path_without_extension_is_treated_as_folder():
-    """#3：--db 指向还不存在的文件夹名（无扩展名）时，先建目录，再在里面建 issues.db。"""
+    """--db 指向还不存在的文件夹名（无扩展名）时，先建目录，再在里面建 issues.db。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         target = os.path.join(td, "notyet")
@@ -81,7 +84,7 @@ def test_existing_folder_and_existing_file_still_work():
 
 
 def test_members_add_list_remove_and_owner_kept():
-    """仓库成员从用户池里加 / 减（台账 #84）；删成员不改已有卡片的 owner（只是从下拉建议里消失）。"""
+    """仓库成员从用户池里加 / 减；删成员不改已有卡片的 owner（只是从下拉建议里消失）。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")
@@ -91,7 +94,7 @@ def test_members_add_list_remove_and_owner_kept():
         ms.add_member("probe", "张三")
         ms.add_member("probe", "Rook")
         ms.add_member("probe", "张三")                  # 重复加 = 幂等
-        # pos 排序：先加的在前（2026-12-05 #8 起不再是名字序）；类型取自用户池
+        # pos 排序：先加的在前；类型取自用户池
         assert [(m["name"], m["kind"]) for m in ms.list_members("probe")] == [
             ("张三", "user"), ("Rook", "agent")]
 
@@ -109,7 +112,7 @@ def test_members_add_list_remove_and_owner_kept():
             pass
         else:
             raise AssertionError("删不存在的成员应报 KeyError")
-        # 台账 #84：每个仓库至少保留一个成员（最后一个不能移除）
+        # 每个仓库至少保留一个成员（最后一个不能移除）
         try:
             ms.remove_member("probe", "Rook")
         except ValueError as e:
@@ -120,8 +123,11 @@ def test_members_add_list_remove_and_owner_kept():
 
 
 def test_removed_project_not_resurrected_by_legacy_single_db():
-    """#4：旧单库 bootstrap 会把清单里没有的项目加回来；用户移除后要留 tombstone，不能再冒出来。"""
-    with tempfile.TemporaryDirectory() as td:
+    """旧单库 bootstrap 会把清单里没有的项目加回来；用户移除后要留 tombstone，不能再冒出来。
+
+旧单库拆库必须落在本清单所在临时目录（不能写到外层真实默认目录的 TT 库）。
+    """
+    with isolated_env(), tempfile.TemporaryDirectory() as td:
         old = os.path.join(td, "bugtavern.db")
         c = sqlite3.connect(old)
         c.executescript(
@@ -137,6 +143,9 @@ def test_removed_project_not_resurrected_by_legacy_single_db():
         ws = Workspaces(os.path.join(td, "workspaces.json"))
         ms = MultiStore(ws)
         assert ms.ws_row("TT"), "首次启动应把旧单库里的 TT 拆出来"
+        legacy_db = os.path.join(td, "projects", "TT", "issues.db")
+        assert os.path.isfile(legacy_db), "拆库目标应在临时清单目录，不在真实数据目录"
+        assert os.path.normcase(ws.db_for("TT")) == os.path.normcase(legacy_db)
         ms.remove_project("TT")
         ms._cache.clear()
         gc.collect()
@@ -148,13 +157,13 @@ def test_removed_project_not_resurrected_by_legacy_single_db():
         _close(ms2)
 
         # 显式重新 add 同名项目 = 撤销 tombstone；以后再次 bootstrap 不再受旧库影响
-        row = ws.add("TT", "TT", os.path.join(td, "projects", "TT", "issues.db"))
+        row = ws.add("TT", "TT", legacy_db)
         assert row["code"] == "TT"
         assert "tt" not in ws.removed_codes()
 
 
 def test_member_name_validation():
-    """台账 #84：名字的规矩在用户池新增时查；仓库里只能加池子里已有的名字。"""
+    """名字的规矩在用户池新增时查；仓库里只能加池子里已有的名字。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")
@@ -182,7 +191,7 @@ def _add_single_type_project(ms):
 
 
 def test_catalog_reorder_persists_and_new_entries_append():
-    """#8：类型 / 标签 / 成员按 pos 排序；reorder 落库；新增的排在末尾。"""
+    """类型 / 标签 / 成员按 pos 排序；reorder 落库；新增的排在末尾。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add_single_type_project(ms)
@@ -253,13 +262,15 @@ def test_old_catalog_db_gets_pos_column_and_keeps_order():
 
 
 def test_create_item_with_attachments_via_api():
-    """#7：POST /api/item 带 files → 落盘 + 元数据入库 + 第一条更新记附件。"""
+    """POST /api/item 带 files → 落盘 + 元数据入库 + 第一条更新记附件。"""
     import base64
     from adapters.web_api import Api
 
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")
+        from adapters.user_settings import UserSettings
+        UserSettings(os.path.join(td, "settings.json")).save(user_name="Scout")
         api = Api(ms)
         png = base64.b64encode(b"\x89PNG fake image bytes").decode()
         st, body = api.post("/api/item", {
@@ -289,8 +300,8 @@ def test_create_item_with_attachments_via_api():
 
 
 def test_duplicate_attachment_names_get_numbered():
-    """台账 #60 二轮：同一次上传里的重名附件（三张都叫 image.png 的粘贴图）名字必须唯一，
-    更新正文里的 [文件名] 才对得上唯一一个附件；每个文件真身都在，内容不串。"""
+    """同一次上传里的重名附件（三张都叫 image.png 的粘贴图）名字必须唯一，
+ 更新正文里的 [文件名] 才对得上唯一一个附件；每个文件真身都在，内容不串。"""
     from adapters.multi_store import MAX_FILE
 
     with tempfile.TemporaryDirectory() as td:
@@ -329,7 +340,7 @@ def test_duplicate_attachment_names_get_numbered():
 
 
 def test_attachments_for_items_matches_single_queries():
-    """台账 #69（2026-12-11）：总览批量取附件必须和逐条查结果一致（跨项目、无附件条目也在）。"""
+    """总览批量取附件必须和逐条查结果一致（跨项目、无附件条目也在）。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")
@@ -359,14 +370,14 @@ def db_path_of(ms: MultiStore, code: str) -> str:
 
 
 def test_rename_tag_and_type_updates_items():
-    """#14：标签 / 卡片类型改名 → 清单和所有条目同步替换；pos 顺序不变；重名 / 缺名报错。"""
+    """标签 / 卡片类型改名 → 清单和所有条目同步替换；pos 顺序不变；重名 / 缺名报错。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add_single_type_project(ms)
         ms.reorder_types("probe", ["Bug"])                 # Bug(pos0) 已默认存在
         ms.add_type("probe", "Improve", "改进现有功能")
         ms.reorder_types("probe", ["Improve", "Bug"])      # 自定义顺序
-        ms.add_tag("probe", "导出", "导出功能")                         # 标签先进清单（面板口径）
+        ms.add_tag("probe", "导出", "导出功能")                         # 标签先进清单（面板说明）
         ms.add_tag("probe", "性能", "性能问题")
         board = ItemBoard(ms, lambda: "2026-12-05T10:00:00")
         board.create("probe", "A", kind="Improve", tags=("导出", "性能"), owner="我")
@@ -389,7 +400,7 @@ def test_rename_tag_and_type_updates_items():
             except (ValueError, KeyError):
                 continue
             raise AssertionError("应该拒绝：%r %r" % (fn, args))
-        # 台账 #76：标签 / 卡片类型改成已有名字不再拒绝 → 两个合并（类型 #76 追补）
+        # 标签 / 卡片类型改成已有名字不再拒绝 → 两个合并
         assert ms.rename_tag("probe", "卡顿", "导出") == "导出"
         assert [t["name"] for t in ms.list_tags("probe")] == ["导出"]
         assert ms.get("#1", "probe").tags == ("导出",)
@@ -401,9 +412,9 @@ def test_rename_tag_and_type_updates_items():
 
 
 def test_rename_type_to_existing_name_merges():
-    """台账 #76 追补（2026-12-15 用户：「还是不能改」截图是卡片类型「BUG」已经有了）：
-    卡片类型改成已有的名字 → 两个类型合并：所有条目的旧类型换成那个已有类型，
-    被改名的类型从清单删掉，已有类型的 pos 不变；条目在用但不在清单里的额外类型也认。"""
+    """ 追补：
+ 卡片类型改成已有的名字 → 两个类型合并：所有条目的旧类型换成那个已有类型，
+ 被改名的类型从清单删掉，已有类型的 pos 不变；条目在用但不在清单里的额外类型也认。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add_single_type_project(ms)
@@ -432,7 +443,7 @@ def test_rename_type_to_existing_name_merges():
 
 
 def test_type_rename_api_reports_merge():
-    """台账 #76 追补：HTTP /api/type/rename 重名时同样返回 merged=true，条目同步。"""
+    """ 追补：HTTP /api/type/rename 重名时同样返回 merged=true，条目同步。"""
     from adapters.web_api import Api
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
@@ -440,6 +451,8 @@ def test_type_rename_api_reports_merge():
         ms.add_type("probe", "BUG", "缺陷")
         board = ItemBoard(ms, lambda: "2026-12-15T22:00:00")
         card = board.create("probe", "A", kind="Bug", owner="我")
+        from adapters.user_settings import UserSettings
+        UserSettings(os.path.join(td, "settings.json")).save(user_name="unpaala")
         api = Api(ms)
         st, body = api.post("/api/type/rename", {"project": "probe", "name": "Bug", "new_name": "BUG"})
         d = json.loads(body.decode("utf-8"))
@@ -454,9 +467,9 @@ def test_type_rename_api_reports_merge():
 
 
 def test_rename_tag_to_existing_name_merges():
-    """台账 #76（2026-12-15 用户定）：标签改成一个已有的名字 → 两个标签合并：
-    所有条目的旧标签换成那个已有标签（两个都打过的去重成一个），被改名的标签从清单删掉，
-    已有标签的 pos 顺序不变。"""
+    """标签改成一个已有的名字 → 两个标签合并：
+ 所有条目的旧标签换成那个已有标签（两个都打过的去重成一个），被改名的标签从清单删掉，
+ 已有标签的 pos 顺序不变。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")
@@ -487,7 +500,7 @@ def test_rename_tag_to_existing_name_merges():
 
 
 def test_tag_rename_api_reports_merge():
-    """台账 #76：HTTP /api/tag/rename 重名时返回 merged=true，条目同步。"""
+    """HTTP /api/tag/rename 重名时返回 merged=true，条目同步。"""
     from adapters.web_api import Api
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
@@ -496,6 +509,8 @@ def test_tag_rename_api_reports_merge():
         ms.add_tag("probe", "性能", "性能问题")
         board = ItemBoard(ms, lambda: "2026-12-15T10:00:00")
         card = board.create("probe", "A", tags=("性能",), owner="我")
+        from adapters.user_settings import UserSettings
+        UserSettings(os.path.join(td, "settings.json")).save(user_name="unpaala")
         api = Api(ms)
         st, body = api.post("/api/tag/rename", {"project": "probe", "name": "性能", "new_name": "导出"})
         d = json.loads(body.decode("utf-8"))
@@ -510,9 +525,9 @@ def test_tag_rename_api_reports_merge():
 
 
 def test_new_card_needs_owner_and_defaults_to_current_user():
-    """台账 #77（2026-12-15 用户定）：除 Spark 外所有卡片必须有指派对象 ——
-    建卡没给 owner 默认指派给当前用户（设置里的用户名），非 Spark 不能清空指派给，
-    Spark 转 Open 前要先指派。"""
+    """除 Spark 外所有卡片必须有指派对象 ——
+ 建卡没给 owner 默认指派给当前用户（设置里的用户名），非 Spark 不能清空指派给，
+ Spark 转 Open 前要先指派。"""
     from adapters.web_api import Api
     from adapters.user_settings import UserSettings
     with tempfile.TemporaryDirectory() as td:
@@ -521,6 +536,11 @@ def test_new_card_needs_owner_and_defaults_to_current_user():
         api = Api(ms)
         api.settings = UserSettings(os.path.join(td, "settings.json"))
         api.settings.save(user_name="unpaala")
+        ms.add_user("Scout")
+        ms.add_user("张三")
+        ms.add_member("probe", "unpaala")
+        ms.add_member("probe", "Scout")
+        ms.add_member("probe", "张三")
 
         st, body = api.post("/api/item", {"project": "probe", "title": "没写指派", "actor": "Scout"})
         d = json.loads(body.decode("utf-8"))
@@ -552,44 +572,54 @@ def test_new_card_needs_owner_and_defaults_to_current_user():
         assert st == 200, body
         assert ms.get(sp["id"], "probe").status == "new" and ms.get(sp["id"], "probe").owner == "unpaala"
 
-        # 没设用户名、也没操作人 → 没有可默认的指派对象 → 拒绝
+        # 没登录身份（没设用户名、也没操作人）→ 拒绝
         api.settings = UserSettings(os.path.join(td, "empty_settings.json"))
         st, body = api.post("/api/item", {"project": "probe", "title": "谁都不管"})
-        assert st == 400 and "指派" in json.loads(body.decode("utf-8"))["error"], body
+        assert st == 401 and "登录" in json.loads(body.decode("utf-8"))["error"], body
         _close(ms)
 
 
 def test_cli_add_defaults_owner_to_saved_user_name():
-    """台账 #77：CLI `bt add` 没给 --owner 时默认指派给设置里的用户名；不给就报错。"""
+    """CLI `bt add` 没给 --owner 时默认指派给设置里的用户名；不给就报错。"""
     import contextlib
     import io
     import shutil
     from adapters import cli
     td = tempfile.mkdtemp(prefix="bt77_")
     old_env = os.environ.get("BT_DATA_DIR")
+    old_repo_root = os.environ.get("BT_REPOSITORY_ROOT")
     os.environ["BT_DATA_DIR"] = td
+    os.environ["BT_REPOSITORY_ROOT"] = os.path.join(td, "repos")
     try:
         from adapters.user_settings import UserSettings
         UserSettings(os.path.join(td, "settings.json")).save(user_name="unpaala")
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
             assert cli.main(["project", "add", "probe"]) == 0
-            assert cli.main(["--as", "agent:Scout", "add", "没写 owner 的卡", "-p", "probe"]) == 0
+            assert cli.main(["user", "add", "Hera", "--agent"]) == 0
+            assert cli.main(["user", "add", "张三"]) == 0
+            assert cli.main(["member", "add", "Hera", "-p", "probe"]) == 0
+            assert cli.main(["member", "add", "张三", "-p", "probe"]) == 0
+            assert cli.main(["--as", "Hera", "add", "没写 owner 的卡", "-p", "probe"]) == 0
             assert cli.main(["add", "给张三的卡", "-p", "probe", "--owner", "张三"]) == 0
         cards = {i["title"]: i for i in _cli_items(cli, "probe", "--all")}
         assert cards["没写 owner 的卡"]["owner"] == "unpaala", cards["没写 owner 的卡"]
         assert cards["给张三的卡"]["owner"] == "张三"
-        # 没有任何可默认的人（没设用户名、操作人也是默认的 user）→ 拒绝
+        # 没有登录身份（没设用户名、也没 --as）→ 拒绝
         UserSettings(os.path.join(td, "settings.json")).save(user_name="")
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             rc = cli.main(["add", "没人管", "-p", "probe"])
-        assert rc != 0 and "指派" in err.getvalue(), (rc, err.getvalue())
+        assert rc != 0 and "登录" in err.getvalue(), (rc, err.getvalue())
     finally:
         if old_env is None:
             os.environ.pop("BT_DATA_DIR", None)
         else:
             os.environ["BT_DATA_DIR"] = old_env
+        if old_repo_root is None:
+            os.environ.pop("BT_REPOSITORY_ROOT", None)
+        else:
+            os.environ["BT_REPOSITORY_ROOT"] = old_repo_root
         shutil.rmtree(td, ignore_errors=True)
 
 
@@ -603,8 +633,8 @@ def _cli_items(cli, project, *extra):
 
 
 def test_rename_member_updates_catalog_and_owners():
-    """台账 #84：成员改到用户池里改名 → 清单 + 条目 owner 一起换（pos 顺序不变）；
-    改成已有名字 = 合并（#76 同标签口径）；缺名 / 名字不合法报错。"""
+    """成员改到用户池里改名 → 清单 + 条目 owner 一起换（pos 顺序不变）；
+ 改成已有名字 = 合并；缺名 / 名字不合法报错。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")
@@ -630,7 +660,7 @@ def test_rename_member_updates_catalog_and_owners():
 
 
 def test_rename_tag_that_is_only_used_by_items():
-    """#29：条目在用但不在清单里的标签（extra）也能改名——改条目，清单不动。"""
+    """条目在用但不在清单里的标签（extra）也能改名——改条目，清单不动。"""
     with tempfile.TemporaryDirectory() as td:
         ms = _store(td)
         _add(ms, "probe")

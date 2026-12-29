@@ -5,11 +5,44 @@
 <meta name="color-scheme" content="dark">
 <title data-i18n="app.title">虫子酒馆 · BugTavern</title>
 <link rel="stylesheet" href="style.css">
-<!-- 台账 #85：三语文案运行时（同步加载，<head> 里就把 html lang / 非简体先别画处理掉）；键表 i18n.json 由 app.js 开机时取 -->
+<!--三语文案运行时（同步加载，<head> 里就把 html lang / 非简体先别画处理掉）；键表 i18n.json 由 app.js 开机时取-->
 <script src="i18n.js"></script>
 </head>
 <body>
-<!-- 台账 #78：代码更新提示条（非模态、常驻到重启 / 刷新；由 app.js 的 checkCodeUpdate 填内容） -->
+<!--用户名选择登录（记住上次；首次运行创建第一个普通用户 = 系统管理员）-->
+<div id="loginScreen" class="login-screen" hidden>
+  <div class="login-card">
+    <div class="login-brand">
+      <svg class="mark" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none">
+          <path d="M9.2 6.4 6.2 3.6M14.8 6.4 17.8 3.6"/>
+          <path d="M6.6 11.6H3.6M6.4 15.4H3.8M17.4 11.6h3M17.6 15.4h2.6"/>
+        </g>
+        <circle cx="12" cy="6.6" r="2.5" fill="currentColor"/>
+        <ellipse cx="12" cy="14.4" rx="4.6" ry="5.6" fill="currentColor"/>
+        <path d="M12 9.4v10.4" stroke="#100c09" stroke-width="1.1"/>
+      </svg>
+      <span class="nm">BugTavern</span><span class="sub" data-i18n="brand.sub">· 虫子酒馆</span>
+    </div>
+    <h2 data-i18n="login.title">选择用户名登录</h2>
+    <p class="hint" id="loginHint" data-i18n="login.hint">从用户池里选择普通用户进入，会记住上次选择；已设置登录密码的用户需要输入密码。「切换用户」只打开选择层，取消或仍选当前用户不会退出或刷新；改选其他用户或「退出登录」才清空当前会话缓存。</p>
+    <div id="loginUsers" class="login-users"></div>
+    <label id="loginPasswordWrap" class="login-create" hidden>
+      <span data-i18n="login.passwordNeed">该用户已设置登录密码</span>
+      <input id="loginPassword" type="password" maxlength="128" autocomplete="current-password" data-i18n-aria-label="login.passwordLabel" aria-label="登录密码" data-i18n-placeholder="login.passwordTip" placeholder="输入密码">
+    </label>
+    <label id="loginCreateWrap" class="login-create" hidden>
+      <span data-i18n="login.firstUser">还没有普通用户：输入名字创建第一个普通用户，TA 将成为系统管理员</span>
+      <input id="loginName" maxlength="40" autocomplete="off" data-i18n-placeholder="login.nameTip" placeholder="输入用户名">
+    </label>
+    <div class="login-err" id="loginErr" hidden></div>
+    <div class="actions login-actions">
+      <button type="button" id="loginCancel" class="ghost" data-i18n="common.cancel" hidden>取消</button>
+      <button type="button" id="loginEnter" class="primary" data-i18n="login.enter">进入</button>
+    </div>
+  </div>
+</div>
+<!--代码更新提示条（非模态、常驻到重启 / 刷新；由 app.js 的 checkCodeUpdate 填内容）-->
 <div id="codeBar" class="codebar" role="status" aria-live="polite" hidden>
   <span id="codeBarMsg" class="msg"></span>
   <button type="button" id="codeBarAct"></button>
@@ -30,15 +63,17 @@
     <button data-view="week" data-i18n="tab.week">周报</button>
   </nav>
   <div class="spacer"></div>
-  <span class="qwrap"><input id="q" autocomplete="off"><button id="qClear" class="qclear" data-i18n-title="search.clear" title="清空搜索" hidden>×</button></span>
-  <button id="newBtn" class="primary" data-i18n="btn.newCard">＋ 新建卡片</button>
+  <div class="top-actions">
+    <span class="qwrap"><input id="q" autocomplete="off"><button id="qClear" class="qclear" data-i18n-title="search.clear" title="清空搜索" hidden>×</button></span>
+    <button id="newBtn" class="primary" data-i18n="btn.newCard">＋ 新建卡片</button>
+  </div>
 </header>
 
 <main class="wrap">
   <aside class="side">
     <h3><span data-i18n="side.repos">仓库</span> <span class="hbtns"><button id="addProj" class="mini" data-i18n-title="side.newRepo" title="新建仓库">＋</button></span></h3>
     <div id="projects" class="plist"></div>
-    <!-- 台账 #32（2026-12-06 用户定）：状态挪到左下角、设置上方；和仓库列表分开，不堆在一起 -->
+    <!--状态挪到左下角、设置上方；和仓库列表分开，不堆在一起-->
     <div class="side-bottom">
       <h3 data-i18n="side.status">状态</h3>
       <div id="statuses" class="plist"></div>
@@ -55,7 +90,7 @@
 
   <section id="boardView" class="content">
     <div id="filterbar" class="filterbar"></div>
-    <!-- 台账 #32：标签挪到列表上方（筛选之下、列标题之上），横向一条 -->
+    <!--标签挪到列表上方（筛选之下、列标题之上），横向一条-->
     <div id="tagSection" class="tagbar" hidden>
       <span class="lbl" data-i18n="tagbar.label">标签</span>
       <div id="tags" class="tagbar-items"></div>
@@ -82,7 +117,7 @@
     <div id="weekBox"></div>
   </section>
 
-  <!-- 设置：钉在侧栏左下角，参照同类桌面应用的「分组标题 + 左名右控件」窄行 -->
+  <!-- 设置：钉在侧栏左下角，参照同类桌面应用的「分组标题 + 左名右控件」窄行-->
   <section id="settingsView" class="content settings-page" hidden>
     <div class="set-head">
       <h2 data-i18n="settings.title">设置</h2>
@@ -92,14 +127,28 @@
       <section class="set-group">
         <h3 data-i18n="group.personal">个人信息</h3>
         <div class="set-row">
-          <div class="set-k"><b data-i18n="settings.username">用户名</b><small data-i18n="settings.usernameHint">新建卡片记为作者，界面上的改动记为修改人；Agent 操作仍显示 Agent 自己的名字。这里是「我是用户池里的谁」：不在池子里会自动建成普通用户；要给人改名去下面「用户管理」（所有仓库同步）</small></div>
+          <div class="set-k"><b data-i18n="settings.username">用户名</b><small data-i18n="settings.usernameHint">新建卡片记为作者，界面上的改动记为修改人；Agent 操作仍显示 Agent 自己的名字。这里选的是当前登录用户（来自用户池里的普通用户）；切换用户会清空当前会话缓存，要给人改名去下面「用户管理」（仅系统管理员）</small></div>
           <div class="set-v userv"><input id="userName" maxlength="40" data-i18n-placeholder="settings.unset" placeholder="未设置"><button type="button" id="saveUserName" class="primary" data-i18n="common.save">保存</button></div>
         </div>
-        <!-- 台账 #84：全局用户池 —— 「我的用户名」下面一条可折叠展开的「用户管理」 -->
+        <!--登录身份 / 切换用户-->
+        <div class="set-row">
+          <div class="set-k"><b data-i18n="login.current">当前登录用户</b><small id="currentUserInfo"></small></div>
+          <div class="set-v"><button type="button" id="switchUserSetting" class="ghost" data-i18n="login.switch">切换用户</button><button type="button" id="logoutUser" class="ghost" data-i18n="login.logout">退出登录</button><button type="button" id="transferSysAdmin" class="ghost" data-i18n="sysadmin.transfer" hidden>移交系统管理员…</button></div>
+        </div>
+        <!--可选登录密码（设置 / 更改 / 取消；不展示或记录任何哈希）-->
+        <div class="set-row" id="passwordRow">
+          <div class="set-k"><b data-i18n="password.title">登录密码</b><small id="passwordHint"></small></div>
+          <div class="set-v">
+            <button type="button" id="setPasswordBtn" class="primary" data-i18n="password.set">设置密码</button>
+            <button type="button" id="changePasswordBtn" class="ghost" data-i18n="password.change" hidden>更改密码</button>
+            <button type="button" id="cancelPasswordBtn" class="ghost" data-i18n="password.cancel" hidden>取消密码</button>
+          </div>
+        </div>
+        <!--全局用户池 —— 「我的用户名」下面一条可折叠展开的「用户管理」-->
         <div class="foldsec users-fold" data-fold>
           <button type="button" class="foldhead"><span id="usersTitle">用户管理</span><span class="fold"></span></button>
           <div class="foldbody" hidden>
-            <div class="users-hint hint" data-i18n="users.hint">用户池是所有仓库共用的：仓库设置里的「仓库成员」只能从这里加 / 减。类型分「普通用户」和「AI Agent」两种；只有 AI Agent 右键才有「查看提示词…」。我的用户名一定是普通用户、不能删。右键任意用户「管理所在仓库…」可以把 TA 加进 / 移出各个仓库（仓库设置里没有这一项）。</div>
+            <div class="users-hint hint" data-i18n="users.hint">用户池是所有仓库共用的，只由系统管理员维护。类型分「普通用户」和「AI Agent」；只有 AI Agent 右键才有「查看提示词…」。系统管理员可查看并像仓库管理员一样管理全部已登记仓库。「管理所在仓库…」可改动系统管理员可管理的全部仓库。</div>
             <div class="typefield">
               <div class="k"><span data-i18n="users.field">用户</span>
                 <button type="button" class="mini" id="addUser" data-i18n-title="users.add" title="新增用户">＋</button></div>
@@ -128,7 +177,7 @@
       </section>
       <section class="set-group">
         <h3 data-i18n="group.app">应用</h3>
-        <!-- 台账 #85：界面语言三选一，选项各用自己的语言写（不翻译）；选中即保存并立即生效（app.js onLocaleChange） -->
+        <!--界面语言三选一，选项各用自己的语言写（不翻译）；选中即保存并立即生效（app.js onLocaleChange）-->
         <div class="set-row">
           <div class="set-k"><b data-i18n="lang.label">界面语言</b><small data-i18n="lang.hint">切换后立即生效；已打开的仓库、筛选和输入不会丢失</small></div>
           <div class="set-v langv"><select id="userLocale" data-i18n-aria-label="lang.label" aria-label="界面语言"><option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option><option value="en">English</option></select></div>
@@ -164,8 +213,16 @@
       <section class="set-group">
         <h3 data-i18n="group.data">数据</h3>
         <div class="set-row">
-          <div class="set-k"><b data-i18n="data.dir">数据目录</b><small id="setDataDir">读取中…</small></div>
+          <div class="set-k"><b data-i18n="data.dir">数据目录</b><small><span id="setDataDir">读取中…</span> · <span id="setDataDirMode"></span></small></div>
           <div class="set-v"><button type="button" id="openDataDir" class="ghost" data-i18n="data.open">打开目录</button></div>
+        </div>
+        <!--更改 / 恢复系统数据目录（仅系统管理员；BT_DATA_DIR 生效时只读提示）-->
+        <div class="set-row" id="dataDirManageRow">
+          <div class="set-k"><b data-i18n="data.changeDir">更改系统数据目录</b><small id="setDataDirHint" data-i18n="data.changeDirHint">选择父目录后实际数据目录为其下的 BugTavern_System 文件夹；整体迁移并校验，失败会回滚；目标冲突或不可用会提示；外部仓库路径保持不变</small></div>
+          <div class="set-v">
+            <button type="button" id="changeDataDir" class="ghost" data-i18n="data.changeDirBtn">更改目录…</button>
+            <button type="button" id="restoreDataDir" class="ghost" data-i18n="data.restoreBtn">恢复默认</button>
+          </div>
         </div>
         <div class="set-row">
           <div class="set-k"><b data-i18n="data.db">当前仓库库文件</b><small id="setProjectDb">未选择仓库</small></div>
@@ -174,6 +231,17 @@
         <div class="set-row">
           <div class="set-k"><b data-i18n="data.repoCount">仓库数</b><small data-i18n="data.repoCountHint">已登记的仓库清单</small></div>
           <div class="set-v"><b id="setProjCount">0</b></div>
+        </div>
+      </section>
+      <section class="set-group" id="adminLogGroup" hidden>
+        <h3 data-i18n="log.title">管理员操作日志</h3>
+        <div class="foldsec" data-fold>
+          <button type="button" class="foldhead"><span data-i18n="log.title">管理员操作日志</span><span class="fold"></span></button>
+          <div class="foldbody" hidden>
+            <div class="hint" data-i18n="log.hint">只追加记录；系统管理员看全部，仓库管理员只看自己管理的仓库。不记录任何密码、哈希或会话秘密。</div>
+            <div id="adminLogList" class="admin-log"></div>
+            <div class="actions"><button type="button" id="adminLogRefresh" class="ghost" data-i18n="log.refresh">刷新</button></div>
+          </div>
         </div>
       </section>
       <section class="set-group">
@@ -191,12 +259,30 @@
   </section>
 
   <aside id="detail" class="detail" hidden></aside>
+<!--可选登录密码弹窗（密码框用原生 type=password；不通过命令行 / URL 传递）-->
+<div id="pwdModal" class="modal dlg" hidden>
+  <form id="pwdForm" class="sheet sheet-fixed dlg-sheet">
+    <h2 id="pwdTitle"></h2>
+    <div class="sheet-body">
+    <p id="pwdMsg" class="hint"></p>
+    <label id="pwdOldWrap" hidden><span class="dlg-sub" data-i18n="password.old">原密码</span><input id="pwdOld" type="password" maxlength="128" autocomplete="current-password" data-i18n-placeholder="password.oldPlaceholder" placeholder="输入原密码"></label>
+    <label id="pwdNewWrap" hidden><span class="dlg-sub" data-i18n="password.new">新密码</span><input id="pwdNew" type="password" maxlength="128" autocomplete="new-password" data-i18n-placeholder="password.newPlaceholder" placeholder="输入新密码"></label>
+    <label id="pwdConfirmWrap" hidden><span class="dlg-sub" data-i18n="password.confirm">确认新密码</span><input id="pwdConfirm" type="password" maxlength="128" autocomplete="new-password" data-i18n-placeholder="password.confirmPlaceholder" placeholder="再输入一次新密码"></label>
+    <div id="pwdErr" class="login-err" hidden></div>
+    </div>
+    <div class="actions">
+      <button type="button" id="pwdCancel" class="ghost" data-i18n="common.cancel">取消</button>
+      <button type="submit" id="pwdOk" class="primary" data-i18n="common.ok">确定</button>
+    </div>
+  </form>
+</div>
 </main>
 
-<!-- 新建卡片 -->
+<!-- 新建卡片-->
 <div id="modal" class="modal" hidden>
   <form id="form" class="sheet">
     <h2 data-i18n="newCard.title">新建卡片</h2>
+    <div class="sheet-body">
     <label><span data-i18n="field.repo">仓库</span> <select name="project" id="newProject" required></select></label>
     <label><span data-i18n="field.title">标题</span>
       <span class="titlerow">
@@ -205,8 +291,8 @@
           title="记成灵感（Spark）：只存标题和描述，默认列表与 Agent inbox 不显示">✦</button>
       </span>
     </label>
-    <label><span data-i18n="field.description">描述</span> <textarea name="description" rows="9" data-i18n-placeholder="newCard.descTip" placeholder="现象、环境、复现步骤、期望结果…都写这里"></textarea></label>
-    <!-- #13 顺序按用户 2026-12-05 示意图：标题 → 描述 → 附件 → 选项(左右结构) → 卡片类型 → 标签 -->
+    <label><span data-i18n="field.description">描述</span> <textarea name="description" rows="1" data-i18n-placeholder="newCard.descTip" placeholder="现象、环境、复现步骤、期望结果…都写这里"></textarea></label>
+    <!-- 顺序按 示意图：标题 → 描述 → 附件 → 选项(左右结构) → 卡片类型 → 标签-->
     <div class="composer newcomposer">
       <div id="newPend" class="pend"></div>
       <div class="cact">
@@ -226,7 +312,10 @@
         </span>
       </span></label>
       <label class="upf"><span class="upk" data-i18n="field.due">截止</span><span class="upv">
-        <input name="due" type="date">
+        <span class="duewrap due-empty">
+          <input name="due" type="date" data-i18n-aria-label="field.due" aria-label="截止">
+          <span class="dueph" data-i18n="field.duePlaceholder" aria-hidden="true">yyyy/mm/dd</span>
+        </span>
       </span></label>
     </div>
     <div class="typefield">
@@ -238,6 +327,7 @@
       <div class="k" data-i18n="field.tags">标签</div>
       <div id="newTags" class="typepick"><span class="hint" data-i18n="hint.pickRepoFirst">先选仓库</span></div>
     </div>
+    </div>
     <div class="actions">
       <button type="button" id="cancelNew" class="ghost" data-i18n="common.cancel">取消</button>
       <button type="submit" class="primary" data-i18n="newCard.submit">记下</button>
@@ -245,18 +335,20 @@
   </form>
 </div>
 
-<!-- 新建仓库（只要名字，别的都可选） -->
+<!-- 新建仓库（只要名字，别的都可选）-->
 <div id="projModal" class="modal" hidden>
-  <form id="projForm" class="sheet">
+  <form id="projForm" class="sheet sheet-fixed">
     <h2 data-i18n="newRepo.title">新建仓库</h2>
-    <label><span data-i18n="newRepo.name">仓库名字</span> <input name="name" required maxlength="40"></label>
+    <div class="sheet-body">
+    <label><span data-i18n="newRepo.name">仓库名字</span> <input name="name" required maxlength="40" data-i18n-placeholder="newRepo.nameTip" placeholder="仓库名（同时作为文件夹名）"></label>
     <p class="hint" id="projOwnerHint" style="margin:-6px 0 8px"></p>
-    <label><span data-i18n="newRepo.dirLabel">台账仓库放哪（目录）</span>
+    <label><span data-i18n="newRepo.parentLabel">保存位置（父目录）</span>
       <div class="row2">
-        <input name="db" readonly>
+        <input name="parent" id="projParent" autocomplete="off" data-i18n-placeholder="newRepo.parentPlaceholder" placeholder="留空 = 软件目录下的 REPOSITORY">
         <button type="button" class="ghost" id="pickDir" data-i18n="common.pickFolder">选目录…</button>
       </div>
-      <span class="hint" data-i18n="newRepo.dirHint">台账仓库：issues.db 与 attachments/ 会放在这里，和代码仓库无关。</span>
+      <span class="hint" data-i18n="newRepo.parentHint">仓库文件夹名与仓库名字完全一致：建在「父目录/仓库名」下，里面放 issues.db 与 attachments/；默认父目录是软件目录下的 REPOSITORY（不是系统数据目录）。</span>
+      <span class="hint pathpreview" id="projPathPreview"></span>
     </label>
     <div class="foldsec" data-fold>
       <button type="button" class="foldhead"><span data-i18n="newRepo.codeLink">代码仓库链接（可选）</span><span class="fold"></span></button>
@@ -270,6 +362,7 @@
         </label>
       </div>
     </div>
+    </div>
     <div class="actions">
       <button type="button" id="toImport" class="ghost left" data-i18n="newRepo.importExisting">导入已有仓库…</button>
       <button type="button" id="cancelProj" class="ghost" data-i18n="common.cancel">取消</button>
@@ -278,10 +371,11 @@
   </form>
 </div>
 
-<!-- 仓库设置：路径信息 + 改名 / 别名 + 移除（移除只摘清单，不删文件） -->
+<!-- 仓库设置：路径信息 + 改名 / 别名 + 移除（移除只摘清单，不删文件）-->
 <div id="projSetModal" class="modal" hidden>
-  <form id="projSetForm" class="sheet">
+  <form id="projSetForm" class="sheet sheet-fixed">
     <h2 data-i18n="repoSettings.title">仓库设置</h2>
+    <div class="sheet-body">
     <div class="kvrows">
       <label class="upf"><span class="upk" data-i18n="newRepo.name">仓库名字</span><span class="upv">
         <input name="name" required maxlength="40">
@@ -289,7 +383,10 @@
     </div>
     <div class="kv setkv">
       <span><span data-i18n="repoSettings.code">代号</span> <b id="setCode"></b></span>
+      <span><span data-i18n="repoSettings.admin">仓库管理员</span> <b id="setAdmin">—</b></span>
+      <span><span data-i18n="repoSettings.role">我的角色</span> <b id="setRole">—</b></span>
     </div>
+    <div class="hint" id="repoReadOnlyHint" hidden data-i18n="repoSettings.adminOnlyHint">只有仓库管理员或系统管理员能修改仓库设置、卡片类型、标签和成员；普通成员可以查看、建卡、更新、评论、附件和指派。</div>
     <div class="foldsec" data-fold>
       <button type="button" class="foldhead"><span data-i18n="repoSettings.dbLocation">库文件位置</span><span class="fold"></span></button>
       <div class="foldbody" hidden>
@@ -312,7 +409,7 @@
       <div class="k"><span data-i18n="repoSettings.members">仓库成员</span>
         <button type="button" class="mini" id="addMember" data-i18n-title="member.addExisting" title="从用户池添加已有用户">＋</button></div>
       <div id="setMembers" class="typepick"></div>
-      <div class="hint" style="margin-top:4px" data-i18n="member.hint">只能从用户池里添加 / 移除，至少保留一个成员；只有 AI Agent 用户右键才有「查看提示词…」。改名 / 改类型 / 管理所在仓库去 设置 → 用户管理 里右键</div>
+      <div class="hint" style="margin-top:4px" data-i18n="member.hint">成员只能从用户池里添加；仓库管理员或系统管理员能增减成员、移交管理员，普通成员可自行退出；至少保留一个成员；只有 AI Agent 用户右键才有「查看提示词…」。</div>
     </div>
     <div class="foldsec" data-fold>
       <button type="button" class="foldhead"><span data-i18n="repoSettings.codeLink">代码仓库链接</span><span class="fold"></span></button>
@@ -340,18 +437,22 @@
         </div>
       </div>
     </div>
+    </div>
     <div class="actions">
       <button type="button" id="delProj" class="ghost danger left" data-i18n="repoSettings.remove">移除仓库</button>
+      <button type="button" id="leaveRepo" class="ghost" data-i18n="member.leave">退出仓库</button>
+      <button type="button" id="transferAdmin" class="ghost" data-i18n="member.transfer">移交管理员…</button>
       <button type="button" id="cancelSet" class="ghost" data-i18n="common.cancel">取消</button>
-      <button type="submit" class="primary" data-i18n="common.save">保存</button>
+      <button type="submit" id="saveProjectSet" class="primary" data-i18n="common.save">保存</button>
     </div>
   </form>
 </div>
 
-<!-- 导入已有仓库：把一个已有文件夹链接进来（有 issues.db 就接着用，没有就建库） -->
+<!-- 导入已有仓库：把一个已有文件夹链接进来（有 issues.db 就接着用，没有就建库）-->
 <div id="impModal" class="modal" hidden>
-  <form id="impForm" class="sheet">
+  <form id="impForm" class="sheet sheet-fixed">
     <h2 data-i18n="importRepo.title">导入已有仓库</h2>
+    <div class="sheet-body">
     <p class="hint" style="margin:-4px 0 10px"><span data-i18n="importRepo.hintA">选一个含</span> <b>issues.db</b> <span data-i18n="importRepo.hintB">的已有仓库文件夹。</span></p>
     <label><span data-i18n="importRepo.folder">仓库文件夹</span>
       <div class="row2">
@@ -359,6 +460,7 @@
         <button type="button" class="ghost" id="pickImpDir" data-i18n="common.pickFolder">选目录…</button>
       </div>
     </label>
+    </div>
     <div class="actions">
       <button type="button" id="cancelImp" class="ghost" data-i18n="common.cancel">取消</button>
       <button type="submit" class="primary" data-i18n="importRepo.submit">导入</button>
@@ -366,15 +468,17 @@
   </form>
 </div>
 
-<!-- 通用深色确认 / 输入框：替代 WebView2 里带“127.0.0.1 显示”的 prompt / confirm -->
+<!-- 通用深色确认 / 输入框：替代 WebView2 里带“127.0.0.1 显示”的 prompt / confirm-->
 <div id="dialog" class="modal dlg" hidden>
-  <div class="sheet dlg-sheet">
+  <div class="sheet sheet-fixed dlg-sheet">
     <h2 id="dlgTitle"></h2>
+    <div class="sheet-body">
     <p id="dlgMsg" class="hint"></p>
     <div id="dlgListWrap" hidden><div id="dlgList" class="dlg-list"></div></div>
     <label id="dlgInputWrap" hidden><input id="dlgInput" maxlength="40"></label>
     <div id="dlgChoiceWrap" hidden><span class="dlg-sub" id="dlgChoiceLabel" data-i18n="field.type">类型</span><div id="dlgChoice" class="dlg-choice" role="radiogroup"></div></div>
     <label id="dlgSecondWrap" hidden><span class="dlg-sub" data-i18n="dialog.descLabel">简短描述</span><input id="dlgSecond" maxlength="120"></label>
+    </div>
     <div class="actions">
       <button type="button" id="dlgCancel" class="ghost" data-i18n="common.cancel">取消</button>
       <button type="button" id="dlgOk" class="primary" data-i18n="common.ok">确定</button>
@@ -382,7 +486,7 @@
   </div>
 </div>
 
-<!-- 图片查看器：在软件内打开，直接复用已加载的图片，不跳浏览器 -->
+<!-- 图片查看器：在软件内打开，直接复用已加载的图片，不跳浏览器-->
 <div id="viewer" class="viewer" hidden>
   <button type="button" id="vclose" class="vclose" data-i18n-title="viewer.close" title="关闭">×</button>
   <button type="button" id="vprev" class="vnav vprev" data-i18n-title="viewer.prev" title="上一张（←）" hidden>‹</button>
@@ -397,13 +501,13 @@
   </div>
 </div>
 
-<!-- 附件右键菜单：默认左键打开所在文件夹；下载走浏览器的「另存为」 -->
+<!-- 附件右键菜单：默认左键打开所在文件夹；下载走浏览器的「另存为」-->
 <div id="attmenu" class="ctxmenu" hidden>
   <button type="button" data-act="download" data-i18n="attmenu.download">从浏览器下载</button>
   <button type="button" data-act="reveal" data-i18n="attmenu.reveal">打开所在文件夹</button>
 </div>
 
-<!-- 设置里标签 / 卡片类型 / 用户（仓库成员、用户池）的右键菜单；台账 #84：只有 AI Agent 才有「查看提示词…」 -->
+<!-- 设置里标签 / 卡片类型 / 用户（仓库成员、用户池）的右键菜单；：只有 AI Agent 才有「查看提示词…」-->
 <div id="chipmenu" class="ctxmenu" hidden>
   <button type="button" data-act="prompt" data-i18n="chip.prompt" hidden>查看提示词…</button>
   <button type="button" data-act="rename" data-i18n="chip.rename" hidden>改名…</button>
@@ -413,15 +517,17 @@
   <button type="button" data-act="unassign" data-i18n="chip.unassign" hidden>从本仓库移除</button>
 </div>
 
-<!-- 台账 #75：卡片类型模板（内置默认 + 最多 64 个自定义模板） -->
+<!--卡片类型模板（内置默认 + 最多 64 个自定义模板）-->
 <div id="tplModal" class="modal dlg" hidden>
-  <div class="sheet dlg-sheet tpl-sheet">
+  <div class="sheet sheet-fixed dlg-sheet tpl-sheet">
     <h2 data-i18n="tpl.title">卡片类型模板</h2>
+    <div class="sheet-body">
     <p class="hint" data-i18n="tpl.hint">应用模板 = 只添加缺少的类型（带描述），已有类型不动，同名类型跳过。默认模板内置，不能修改。</p>
     <div id="tplList" class="tpl-list"></div>
     <div class="tpl-preview">
       <div class="k" data-i18n="tpl.content">模板内容</div>
       <div id="tplPreview" class="tpl-preview-list"></div>
+    </div>
     </div>
     <div class="actions tpl-actions">
       <button type="button" id="tplNew" class="ghost left" data-i18n="tpl.new">新建模板</button>
@@ -433,16 +539,18 @@
   </div>
 </div>
 
-<!-- 新建 / 编辑卡片类型模板 -->
+<!-- 新建 / 编辑卡片类型模板-->
 <div id="tplEditModal" class="modal dlg" hidden>
-  <form id="tplEditForm" class="sheet dlg-sheet tpl-sheet">
+  <form id="tplEditForm" class="sheet sheet-fixed dlg-sheet tpl-sheet">
     <h2 id="tplEditTitle">新建模板</h2>
+    <div class="sheet-body">
     <label><span data-i18n="tpl.name">模板名</span> <input id="tplEditName" maxlength="40" required></label>
     <div class="tpl-rows-head">
       <span class="k" data-i18n="tpl.rowsHead">模板里的卡片类型</span>
       <button type="button" class="mini" id="tplAddRow" data-i18n="tpl.addType">＋ 添加类型</button>
     </div>
     <div id="tplEditRows" class="tpl-rows"></div>
+    </div>
     <div class="actions">
       <button type="button" id="tplEditCancel" class="ghost" data-i18n="common.cancel">取消</button>
       <button type="submit" class="primary" data-i18n="tpl.save">保存模板</button>
@@ -450,15 +558,17 @@
   </form>
 </div>
 
-<!-- 台账 #36 二轮：给某个成员（agent）的提示词，复制后发给他让他改自己的全局指令
-     台账 #79：提示词里写全身份署名 + 卡片纪律（开工 / 交活 / 交回用户 / 收尾自检） -->
+<!--给某个成员（agent）的提示词，复制后发给他让他改自己的全局指令
+提示词里写全身份署名 + 卡片纪律（开工 / 交活 / 交回用户 / 收尾自检）-->
 <div id="promptdlg" class="modal dlg" hidden>
-  <div class="sheet dlg-sheet prompt-sheet">
+  <div class="sheet sheet-fixed dlg-sheet prompt-sheet">
     <h2 id="promptTitle">给 Agent 的提示词</h2>
+    <div class="sheet-body">
     <p class="hint" data-i18n="prompt.hint">复制这段发给你的 Agent，让它把 BugTavern 台账规则（署名、接活开工、交活例证、交回用户等）加进自己的全局指令文件。</p>
     <label class="prompt-global"><input type="checkbox" id="promptGlobal">
       <span><span data-i18n="prompt.global">全局使用该身份</span><small data-i18n="prompt.globalHint">勾选后：这个名字对所有 BugTavern 仓库生效，不必每个仓库的 AGENTS.md 再写一遍</small></span></label>
     <textarea id="promptText" readonly rows="16"></textarea>
+    </div>
     <div class="actions">
       <button type="button" id="promptClose" class="ghost" data-i18n="common.close">关闭</button>
       <button type="button" id="promptCopy" class="primary" data-i18n="common.copy">复制</button>
@@ -466,12 +576,14 @@
   </div>
 </div>
 
-<!-- 台账 #86 续：切语言后默认 AGENTS.md 注入块同步失败清单（逐项重试） -->
+<!--切语言后默认 AGENTS.md 注入块同步失败清单（逐项重试）-->
 <div id="agentsSyncDlg" class="modal dlg" hidden>
-  <div class="sheet dlg-sheet">
+  <div class="sheet sheet-fixed dlg-sheet">
     <h2 data-i18n="agentsSync.title">AGENTS.md 同步未完成</h2>
+    <div class="sheet-body">
     <p class="hint" data-i18n="agentsSync.hint">语言已切换，但下面这些仓库的注入块没有改动（原文已保留）。处理后可逐项重试。</p>
     <div id="agentsSyncList" class="repos-list"></div>
+    </div>
     <div class="actions">
       <button type="button" id="agentsSyncRetryAll" class="ghost" data-i18n="agentsSync.retryAll">全部重试</button>
       <button type="button" id="agentsSyncClose" class="ghost" data-i18n="common.close">关闭</button>
@@ -479,13 +591,15 @@
   </div>
 </div>
 
-<!-- 台账 #84 跟进：软件设置 → 用户管理右键「管理所在仓库…」（仓库设置里没有这一项） -->
+<!--软件设置 → 用户管理右键「管理所在仓库…」（仓库设置里没有这一项）-->
 <div id="userReposDlg" class="modal dlg" hidden>
-  <div class="sheet dlg-sheet repos-sheet">
+  <div class="sheet sheet-fixed dlg-sheet repos-sheet">
     <h2 id="reposTitle">管理所在仓库</h2>
+    <div class="sheet-body">
     <p class="hint repos-hint" id="reposHint" data-i18n="repos.hint">勾选 = 加进该仓库成员；取消勾选 = 从该仓库移除。每个仓库至少保留一个成员。</p>
     <div id="reposList" class="repos-list"></div>
     <div id="reposErr" class="repos-err" hidden></div>
+    </div>
     <div class="actions">
       <button type="button" id="reposClose" class="ghost" data-i18n="common.close">关闭</button>
     </div>
@@ -493,7 +607,7 @@
 </div>
 
 <script src="app.js"></script>
-<!-- 桌面壳专用（仅 ?shell=gui 时生效）：一体式标题栏 + 窗口按钮；带时间戳避免 WebView2 缓存旧脚本 -->
+<!-- 桌面壳专用（仅 ?shell=gui 时生效）：一体式标题栏 + 窗口按钮；带时间戳避免 WebView2 缓存旧脚本-->
 <script>document.write('<script src="shell.js?v=' + Date.now() + '"><\/script>');</script>
 </body>
 </html>

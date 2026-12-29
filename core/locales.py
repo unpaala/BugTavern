@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""界面语言的口径（纯规则，不碰 IO）：支持哪几种语言、缺省是哪种、不认识的值怎么回落。
+"""界面语言的说明（纯规则，不碰 IO）：支持哪几种语言、缺省是哪种、不认识的值怎么回落。
 
-台账 #85（2026-12-21 用户定）：软件设置提供 简体中文 / 繁體中文 / English 三种界面语言，
+软件设置提供 简体中文 / 繁體中文 / English 三种界面语言，
 首版默认简体中文；旧配置和异常值都要安全回落。这里只认语言码 ——
 存盘在 adapters/user_settings.py，文案键表在 adapters/ui/i18n.json。
 """
@@ -40,7 +40,7 @@ def normalize_locale(raw) -> str:
 
 def check_locale(raw) -> str:
     """存配置用（严格）：只收三个规范码（大小写 / 下划线不计）；None / 空 = 恢复缺省；
-    别的抛 ValueError（调用方别写盘）。"""
+ 别的抛 ValueError（调用方别写盘）。"""
     if raw is None:
         return DEFAULT_LOCALE
     tag = _tag(raw)

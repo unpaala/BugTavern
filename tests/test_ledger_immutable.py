@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""台账纪律（2026-12-05 用户定）：事件只追加 + 更正只走 reattribute + 移除项目不碰库文件。
+"""事件规则：事件只追加 + 更正只走 reattribute + 移除项目不碰库文件。
 
 三个都是**回归护栏**：以后谁想「批量改历史署名」或「删库文件抄近路」，这里先红。
 用临时目录，不碰真数据。
@@ -97,12 +97,12 @@ def test_reattribute_appends_correction_and_keeps_history():
         item0, events0 = board.show(item.id, project=p.code)
         before = [(e.kind, e.actor) for e in events0]
 
-        ev = board.reattribute(item.id, reason="署名口径统一：不带 agent: 前缀",
+        ev = board.reattribute(item.id, reason="署名规则统一：不带 agent: 前缀",
                                project=p.code, actor="Scout")
         assert ev.kind == "correction"
         assert ev.payload["old_actor"] == "agent:Scout"
         assert ev.payload["new_actor"] == "Scout"
-        assert "署名口径" in ev.payload["reason"]
+        assert "署名规则" in ev.payload["reason"]
 
         item1, events1 = board.show(item.id, project=p.code)
         after = [(e.kind, e.actor) for e in events1]

@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""#15：AGENTS.md 自动注入 / 移除 + 项目链接。用临时目录，不碰真仓库。"""
+"""AGENTS.md 自动注入 / 移除 + 项目链接。用临时目录，不碰真仓库。"""
 from __future__ import annotations
 
 import gc
 import os
+import re
 import sys
 import tempfile
 
@@ -90,7 +91,7 @@ def test_link_unlink_and_remove_project_removes_injection():
 
 
 def test_reinject_over_existing_block_with_windows_paths():
-    """#18：块里有 D:\Demo 反斜杠路径时再次注入，不能被 re.sub 当成正则转义。"""
+    """块里有 D:\Demo 反斜杠路径时再次注入，不能被 re.sub 当成正则转义。"""
     with tempfile.TemporaryDirectory() as td:
         fp = os.path.join(td, "AGENTS.md")
         with open(fp, "w", encoding="utf-8") as f:
@@ -104,7 +105,7 @@ def test_reinject_over_existing_block_with_windows_paths():
 
 
 def test_template_tokens_and_settings_roundtrip():
-    """#20：模板占位符替换；main/api 从 BT 安装位置推导，不是写死的 D:\\Demo。"""
+    """模板占位符替换；main/api 从 BT 安装位置推导，不是写死的 D:\\Demo。"""
     from adapters.user_settings import UserSettings
     with tempfile.TemporaryDirectory() as td:
         block = ledger_inject.render_block(
@@ -124,7 +125,7 @@ def test_template_tokens_and_settings_roundtrip():
         assert "自定义" in saved
         block2 = ledger_inject.render_block("demo2", "", template=saved)
         assert "自定义 demo2 @" in block2 and "Code=" not in block2
-        st.save(last_attach_dir="D:/pics")               # #45：附件目录记忆
+        st.save(last_attach_dir="D:/pics")               # 附件目录记忆
         assert st.load()["last_attach_dir"] == "D:/pics"
         st.save(user_name="tester")
         assert st.load()["last_attach_dir"] == "D:/pics", "保存用户名不能丢掉上次目录"
@@ -132,15 +133,16 @@ def test_template_tokens_and_settings_roundtrip():
         block3 = ledger_inject.render_block("demo3", "")
         assert "## BugTavern 迭代台账" in block3                # 空 = 内置默认
 
-        # #36 二轮：默认模板要有「署名」规则（--as 你的名字，且 --as 在子命令前）
+        # 默认模板要有「署名」规则（--as 你的名字，且 --as 在子命令前）
         assert "署名" in block3 and "--as 你的名字" in block3
         assert "--as 名字 comment" in block3
-        # 2026-12-07：模板里不写台账编号 / 轮次这类和 agent 无关的话
-        assert "台账 #" not in block3 and "二轮" not in block3
-        # 2026-12-08 #40：不只卡住才指派；汇报对象 = 设置里的用户名
+        # 模板里不写内部编号或轮次这类和 agent 无关的话
+        assert not re.search(r"台账\s*#\d+", block3)
+        assert not re.search(r"第[一二三四五六七八九十0-9]+轮", block3)
+        # 不只卡住才指派；汇报对象 = 设置里的用户名
         assert "需要用户看 / 确认 / 拍板就指派给用户" in block3
         assert "收尾自检" in block3 and "留在自己名下 = 没交付" in block3
-        # 台账 #83：汇报对象不再单独一条，并在「指派给用户」里
+        # 汇报对象不再单独一条，并在「指派给用户」里
         assert "汇报对象 `用户的名字`" in block3          # owner 传空时的占位
         assert "--owner 用户的名字" in block3
         block4 = ledger_inject.render_block("demo4", "", owner="unpaala")
@@ -148,7 +150,7 @@ def test_template_tokens_and_settings_roundtrip():
 
 
 def test_default_template_states_each_rule_once():
-    """台账 #83：默认模板去重 —— 每条规则只讲一次，但规则内容一条不少。"""
+    """默认模板去重 —— 每条规则只讲一次，但规则内容一条不少。"""
     from adapters.cli import build_parser
     from core.projects.catalog import PRIORITY_ORDER_TEXT
     types = [{"name": "BUG", "description": "缺陷、故障或不符合预期的事件"},
@@ -156,7 +158,7 @@ def test_default_template_states_each_rule_once():
     tags = [{"name": "UI", "description": "界面 / 前端显示与交互"}]
     block = ledger_inject.render_block("demo", "D:/x/db", owner="unpaala", types=types, tags=tags)
 
-    # 规则清单：一条都不能少（用户 2026-12-20 定的去重范围是「重复的话」，不是规则）
+    # 规则清单：一条都不能少
     rules = {
         "接活先看未闭卡片": "`python %s ls -p demo`" % ledger_inject.MAIN,
         "接活先跑 inbox（带 --as）": "`python %s --as 你的名字 inbox -p demo`" % ledger_inject.MAIN,
@@ -195,9 +197,9 @@ def test_default_template_states_each_rule_once():
 
     # 去重：优先级顺序原来讲了 3 遍，类型 / 标签规则原来在正文又复述一遍 —— 现在各只一处
     assert block.count("P0") == 1 and block.count("P3") == 1 and block.count("无优先级") == 1
-    assert block.count(PRIORITY_ORDER_TEXT) == 1            # 顺序口径取 core 的同一份
+    assert block.count(PRIORITY_ORDER_TEXT) == 1            # 顺序说明取 core 的同一份
     assert block.count("只能由用户维护") == 1 and block.count("优先复用已有") == 1
-    assert block.count("--owner unpaala") == 3              # 等验收 / 卡住交回 / 收尾自检各 1 处
+    assert block.count("--owner unpaala") == 3              # 等 / 卡住交回 / 收尾自检各 1 处
     assert block.count("清理名下遗留只处理本人获派未闭卡") == 1
     assert block.count("不关闭也不停下等待") == 1 and block.count("直到没有可做的") == 1
     assert "先 P0" not in block and "建卡前先看下面的" not in block and "汇报对象是" not in block

@@ -16,3 +16,6 @@ temp/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Local repository folders created by the app (not tracked)
+REPOSITORY/

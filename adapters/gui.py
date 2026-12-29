@@ -3,12 +3,12 @@
 """桌面窗口（WebView2）：界面就是 `adapters/ui`，壳只负责开窗。
 
 与桌面壳的既有做法一致：Windows 自带 WebView2，不打包 Chromium。
-    python main.py ui            # 或 bt.cmd ui
+ python main.py ui # 或 bt.cmd ui
 退出时只关自己起的那个服务。
 
-界面语言（台账 #85，2026-12-21）：窗口标题、托盘菜单、选文件过滤器和壳自己报的错
+界面语言：窗口标题、托盘菜单、选文件过滤器和壳自己报的错
 跟着设置里的语言走，文案取自 adapters/ui/i18n.json（adapters/ui_text.py）。
-标题固定以 `BugTavern` 开头 —— find_window() / 单实例判定都按这个前缀找窗口。
+标题固定以 `BugTavern` 开头 —— find_window / 单实例判定都按这个前缀找窗口。
 """
 from __future__ import annotations
 
@@ -34,8 +34,9 @@ DEFAULT_PORT = runtime.default_port()        # 8791；BT_PORT 可覆盖（隔离
 def _ensure_stdio() -> None:
     """pythonw / 便携 exe 下 sys.stdout/stderr 是 None，pywebview 写日志会炸（窗口出不来）。
 
-    实测：`python.exe main.py ui` 正常，`pythonw.exe` 无声无窗 → 统一把输出接到日志。
-    源码版仍写 `temp/ui.log`；便携版写 `%LOCALAPPDATA%\\BugTavern\\logs\\ui.log`（不要求程序目录可写）。
+ 实测：`python.exe main.py ui` 正常，`pythonw.exe` 无声无窗 → 统一把输出接到日志。
+源码 / 便携都写当前生效数据目录的 `log\\ui.log`（默认数据目录时即
+ `%LOCALAPPDATA%\\BugTavern\\BugTavern_System\\log\\ui.log`；自定义时随数据目录，不要求程序目录可写）。
     """
     if sys.stdout is not None and sys.stderr is not None:
         return
@@ -49,7 +50,7 @@ def _ensure_stdio() -> None:
 
 
 def _restart_log(msg: str) -> None:
-    """台账 #54：重启链路日志（%LOCALAPPDATA%\\BugTavern\\restart.log，只追加）。"""
+    """重启链路日志。"""
     try:
         path = runtime.restart_log_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -65,7 +66,10 @@ def _spawn_backend(port: int):
     cwd = runtime.install_root()
     if not runtime.is_frozen():
         return subprocess.Popen(argv, cwd=cwd)
-    logf = open(runtime.backend_log_path(), "a", encoding="utf-8", errors="replace")
+    try:
+        logf = open(runtime.backend_log_path(), "a", encoding="utf-8", errors="replace")
+    except OSError:
+        logf = open(os.devnull, "w", encoding="utf-8")
     try:
         return subprocess.Popen(argv, cwd=cwd, env=runtime.backend_env(),
                                 stdin=subprocess.DEVNULL, stdout=logf, stderr=logf,
@@ -94,11 +98,11 @@ def health(port: int):
 def stale_backend_pid(port: int):
     """端口上的后台服务跑的是**旧代码** → 返回它的 PID；跑的是当前代码 / 不是 BT 后台 → None。
 
-    台账 #78（2026-12-15 用户，#76 复盘）：面板开着的时候代码更新了，后台服务还是启动时那份旧代码，
-    用户操作「没报错也不生效」。判据（/api/health）：
-      · `code`（后台启动时的代码指纹）≠ `code_now`（磁盘上现在的）→ 旧代码；
-      · 根本没有 `code` / `code_now` 字段 → 比这版还老的代码，同样算旧。
-    只认 BT 后台自己在 health 里报的 `pid`（老版本没报 → None，不猜 PID、不乱杀）。
+面板开着的时候代码更新了，后台服务还是启动时那份旧代码，
+ 用户操作「没报错也不生效」。判据（/api/health）：
+ · `code`（后台启动时的代码指纹）≠ `code_now`（磁盘上现在的）→ 旧代码；
+ · 根本没有 `code` / `code_now` 字段 → 比这版还老的代码，同样算旧。
+ 只认 BT 后台自己在 health 里报的 `pid`（老版本没报 → None，不猜 PID、不乱杀）。
     """
     h = health(port)
     if not isinstance(h, dict) or h.get("ok") is not True:
@@ -163,16 +167,16 @@ def dark_titlebar(title: str, tries: int = 40) -> None:
 
 
 WIN = {"win": None, "proc": None, "port": DEFAULT_PORT, "quit": False,
-        "locale": DEFAULT_LOCALE}    # locale = 界面语言（台账 #85），set_locale 会改
-TRAY = {"tray": None}        # 托盘引用（2026-11-30）：None = 没托盘，关窗就真退出
+        "locale": DEFAULT_LOCALE}    # locale = 界面语言，set_locale 会改
+TRAY = {"tray": None}        # 托盘引用：None = 没托盘，关窗就真退出
 
 
 def enable_dpi_awareness() -> None:
-    """让窗口按显示器真实 DPI 渲染（用户 2026-12-03：感觉分辨率不高）。
+    """让窗口按显示器真实 DPI 渲染。
 
-    pywebview 默认只到 system-DPI-aware：在主屏 150% 下看着正常，
-    但窗口拖到另一块不同缩放的显示器时，Windows 会直接拉伸位图 → 发虚。
-    这里在创建任何窗口前升级到 per-monitor V2；已经设置过就保持原状。
+ pywebview 默认只到 system-DPI-aware：在主屏 150% 下看着正常，
+ 但窗口拖到另一块不同缩放的显示器时，Windows 会直接拉伸位图 → 发虚。
+ 这里在创建任何窗口前升级到 per-monitor V2；已经设置过就保持原状。
     """
     try:
         aware = ctypes.c_int()
@@ -257,7 +261,7 @@ HTCAPTION = 2
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWCP_DONOTROUND = 1          # 方角（最大化期间）
 DWMWCP_ROUND = 2               # 圆角（窗口化）
-ANIM_SECONDS = 0.17            # 窗口化 ↔ 最大化 过渡时长（任务书 160~200ms）
+ANIM_SECONDS = 0.17            # 窗口化 ↔ 最大化 过渡时长（160~200ms）
 ANIM_FRAME = 0.015             # 每帧间隔 ≈ 60fps
 BORDER_COLOR_NORMAL = 0x0026201C   # COLORREF 0x00BBGGRR = #1C2026（与 dark_titlebar 一致）
 BORDER_COLOR_NONE = 0xFFFFFFFE     # DWMWA_COLOR_NONE：最大化时不要那圈 2px 边线
@@ -269,9 +273,9 @@ UI_STATE = {"maxed": False}
 def set_round(hwnd: int, rounded: bool) -> int:
     """DWM 圆角开关（返回 HRESULT，<0 = 失败）。
 
-    最大化时必须关：我们是手算工作区 + SetWindowPos 铺满，Windows 并不知道窗口
-    「zoomed」了，DWM 照样把四角削圆 → 削掉的区域露出桌面 = 用户看到的「四角空白」。
-    还原后再设回圆角。
+ 最大化时必须关：我们是手算工作区 + SetWindowPos 铺满，Windows 并不知道窗口
+ 「zoomed」了，DWM 照样把四角削圆 → 削掉的区域露出桌面 = 用户看到的「四角空白」。
+ 还原后再设回圆角。
     """
     try:
         pref = ctypes.c_int(DWMWCP_ROUND if rounded else DWMWCP_DONOTROUND)
@@ -288,8 +292,8 @@ def set_round(hwnd: int, rounded: bool) -> int:
 def set_border_color(hwnd: int, colorref: int) -> int:
     """DWM 边框颜色（DWMWA_BORDER_COLOR）。
 
-    最大化时设成 DWMWA_COLOR_NONE：窗口铺满工作区后，DWM 仍会在四周画一圈 2px 的
-    边框色，四角采样拿到的就是它（不是页面底色）。窗口化时恢复暖暗调边框。
+ 最大化时设成 DWMWA_COLOR_NONE：窗口铺满工作区后，DWM 仍会在四周画一圈 2px 的
+ 边框色，四角采样拿到的就是它（不是页面底色）。窗口化时恢复暖暗调边框。
     """
     try:
         v = ctypes.c_uint(colorref & 0xFFFFFFFF)
@@ -305,8 +309,8 @@ def set_border_color(hwnd: int, colorref: int) -> int:
 def set_window_rect(hwnd: int, rect) -> bool:
     """SetWindowPos 到指定矩形（物理像素，SWP_NOZORDER|SWP_NOACTIVATE）。
 
-    不能用 pywebview 的 `win.maximize()`：无边框窗（FormBorderStyle.None）走原生最大化
-    会按整块显示器算，任务栏被一起盖住（用户 2026-12-01 报）。
+ 不能用 pywebview 的 `win.maximize`：无边框窗（FormBorderStyle.None）走原生最大化
+ 会按整块显示器算，任务栏被一起盖住。
     """
     try:
         x, y, w, h = (int(round(v)) for v in rect)
@@ -326,9 +330,9 @@ def _ease_out_cubic(t: float) -> float:
 def _release_child_capture(u32, hwnd: int) -> None:
     """让 WebView2 子窗口松开鼠标 capture（否则 SC_MOVE 循环活不过第一帧）。
 
-    实测：按下时 GetGUIThreadInfo().hwndCapture 是 WebView2 的子 HWND；
-    WM_NCLBUTTONDOWN 触发的移动循环会 SetCapture(顶层窗)，但 Chromium 随即把它抢回去，
-    循环检测到 capture 丢失就退出 → 窗口完全不动。给子窗口发 WM_CANCELMODE 让它放手。
+ 实测：按下时 GetGUIThreadInfo.hwndCapture 是 WebView2 的子 HWND；
+ WM_NCLBUTTONDOWN 触发的移动循环会 SetCapture(顶层窗)，但 Chromium 随即把它抢回去，
+ 循环检测到 capture 丢失就退出 → 窗口完全不动。给子窗口发 WM_CANCELMODE 让它放手。
     """
     try:
         from ctypes import wintypes as wt
@@ -347,9 +351,9 @@ def _release_child_capture(u32, hwnd: int) -> None:
 def animate_rect(hwnd: int, start, target, alive, duration: float = ANIM_SECONDS) -> bool:
     """把窗口从 start 插值到 target（ease-out cubic，每帧一次 SetWindowPos）。
 
-    · `alive()` 返回 False 表示被新的动画打断 → 立刻停手，让新动画从当前实时矩形续上；
-    · 结束时补一帧精确落位，不靠浮点插值碰运气（最后一步差值 <1px 也不会漏）。
-    返回 True = 正常落位。
+ · `alive` 返回 False 表示被新的动画打断 → 立刻停手，让新动画从当前实时矩形续上；
+ · 结束时补一帧精确落位，不靠浮点插值碰运气（最后一步差值 <1px 也不会漏）。
+ 返回 True = 正常落位。
     """
     t0 = time.perf_counter()
     last = None
@@ -372,8 +376,8 @@ def animate_rect(hwnd: int, start, target, alive, duration: float = ANIM_SECONDS
 def resized_rect(rect, edge: str, dx: int, dy: int, min_w: int = 0, min_h: int = 0):
     """按拖边方向算新矩形（物理像素）：edge = n/s/e/w/ne/nw/se/sw。
 
-    纯几何，方便测试。左 / 上边拉伸时同时挪 x / y 并改宽高；到最小尺寸后
-    不再往内缩（边框停在原地，光标继续拖也不变形）。
+ 纯几何，方便测试。左 / 上边拉伸时同时挪 x / y 并改宽高；到最小尺寸后
+ 不再往内缩（边框停在原地，光标继续拖也不变形）。
     """
     x, y, w, h = (int(round(v)) for v in rect)
     if "w" in edge:
@@ -406,10 +410,10 @@ class GuiApi:
         return runtime.install_root()
 
     def pick_folder(self, start=""):
-        """选一个目录当项目库位置（用户 2026-11-30 1b：每个项目自己挑路径，可指向云盘）。
+        """选一个目录当项目库位置。
 
-        台账 #72 追修（2026-12-12 用户）：从代码仓库目录打开；没链接仓库就回到
-        BugTavern 仓库根目录，不再落在系统默认位置。
+从代码仓库目录打开；没链接仓库就回到
+ BugTavern 仓库根目录，不再落在系统默认位置。
         """
         try:
             import webview
@@ -422,7 +426,7 @@ class GuiApi:
             return ""
 
     def pick_file(self, start=""):
-        """选一个文件（2026-12-06 #19：项目设置里挑 AGENTS.md 用）。"""
+        """选一个文件。"""
         try:
             import webview
             r = WIN["win"].create_file_dialog(
@@ -436,10 +440,10 @@ class GuiApi:
             return ""
 
     def pick_files(self):
-        """多选附件（台账 #45）：从上次目录打开，返回 [{name,mime,data(base64)}]。
+        """多选附件：从上次目录打开，返回 [{name,mime,data(base64)}]。
 
-        浏览器 <input type=file> 不能指定初始目录；桌面壳这里用 pywebview 的
-        create_file_dialog(directory=...) 并把目录记进 settings.json 的 last_attach_dir。
+ 浏览器 <input type=file> 不能指定初始目录；桌面壳这里用 pywebview 的
+ create_file_dialog(directory=...) 并把目录记进 settings.json 的 last_attach_dir。
         """
         try:
             import base64
@@ -485,9 +489,9 @@ class GuiApi:
     def toggle_max(self):
         """最大化 = 铺满**显示器工作区**（不盖任务栏）+ 方角，带 170ms 缓动动画。
 
-        顺序按任务书：最大化「先关圆角 → 再挪窗口」，还原「先挪回原矩形 → 再开圆角」。
-        动画在工作线程里逐帧 SetWindowPos（不碰 WinForms 属性，跨线程安全）；
-        再来一次会打断当前动画、从当前实时矩形重新起算。
+ 顺序：最大化「先关圆角 → 再挪窗口」，还原「先挪回原矩形 → 再开圆角」。
+ 动画在工作线程里逐帧 SetWindowPos（不碰 WinForms 属性，跨线程安全）；
+ 再来一次会打断当前动画、从当前实时矩形重新起算。
         """
         try:
             hwnd = find_window("BugTavern")
@@ -541,10 +545,10 @@ class GuiApi:
         return self._max
 
     def close_app(self):
-        """点 ×：收进托盘，不退出（2026-11-30 用户：关窗后仍驻留托盘）。
+        """点 ×：收进托盘，不退出。
 
-        真退出走托盘菜单「退出」→ TRAY 的 on_quit，那里才 destroy。
-        没有托盘（pystray 导入失败等）时退回老行为，别让窗口关不掉。
+ 真退出走托盘菜单「退出」→ TRAY 的 on_quit，那里才 destroy。
+ 没有托盘（pystray 导入失败等）时退回老行为，别让窗口关不掉。
         """
         try:
             if TRAY.get("tray") is not None:
@@ -564,7 +568,7 @@ class GuiApi:
         except Exception as e:                      # noqa: BLE001
             return ui_text.text(WIN.get("locale"), "err.shell.openDir", e=e)
 
-    # ---------- 台账 #86 续：Windows 集成（只走受信桌面壳，不接受任意命令 / 路径输入） ----------
+    # ----------Windows 集成（只走受信桌面壳，不接受任意命令 / 路径输入） ----------
     def autostart_status(self):
         """当前 Windows 用户登录自动启动的真实状态（读注册表）。"""
         try:
@@ -602,12 +606,12 @@ class GuiApi:
     def _stop_backend(self):
         """停掉后台服务。
 
-        · 本窗口拉起的（`proc`）直接停；
-        · 端口上那个服务是**旧代码**（复用来的，或上次留下的）也停掉 —— 不然「重启软件」以后
-          新壳又把这个旧服务接过去，点多少次重启都不生效（台账 #78，2026-12-15 用户 #76 复盘）。
-        · 正在跑当前代码的外部服务（`proc=None` 且不是旧代码）照旧不动。
+ · 本窗口拉起的（`proc`）直接停；
+ · 端口上那个服务是**旧代码**（复用来的，或上次留下的）也停掉 —— 不然「重启软件」以后
+ 新壳又把这个旧服务接过去，点多少次重启都不生效。
+ · 正在跑当前代码的外部服务（`proc=None` 且不是旧代码）照旧不动。
         """
-        WIN["quit"] = True                     # 台账 #48：告诉看门狗别再把服务拉起来
+        WIN["quit"] = True                     # 告诉看门狗别再把服务拉起来
         p = WIN.get("proc")
         WIN["proc"] = None
         stopped = False
@@ -651,18 +655,17 @@ class GuiApi:
     def restart_app(self):
         """重启整个桌面程序：改完代码后不用手动关窗再开。
 
-        顺序很关键：先挂一个**延迟启动器**，再停后台、销毁窗口。
-        台账 #54 三轮（2026-12-08 用户实测「仍然没有重启成功」）：光靠 sleep 不可靠——
-        旧进程收尾时间不可控，新实例可能撞上残留互斥体/窗口被单实例检查弹掉。
-        改成**等旧 PID 真正退出**（OpenProcess + WaitForSingleObject）再拉起新实例，
-        顺序变成确定的；并把每一步写进 restart.log，下次失败可直接查原因。
+ 顺序很关键：先挂一个**延迟启动器**，再停后台、销毁窗口。
+光靠 sleep 不可靠——
+ 旧进程收尾时间不可控，新实例可能撞上残留互斥体/窗口被单实例检查弹掉。
+ 改成**等旧 PID 真正退出**（OpenProcess + WaitForSingleObject）再拉起新实例，
+ 顺序变成确定的；并把每一步写进 restart.log，下次失败可直接查原因。
 
-        五轮（2026-12-09）才查到真根因 —— 不在时序：本启动器是无控制台的 pythonw，
-        拉子进程时若不接 stdio，子进程里 sys.stdout / sys.stderr 是 None，
-        adapters/cli.py 的 main() 第一句就 .isatty() → AttributeError → 静默 rc=1。
-        实测：不接 stdio 时子进程 0.2s 退 rc=1；接上后 2s 内窗口建成。
-        所以这里固定把新实例的 stdout/stderr 接到 restart_child.log（留痕 + 保流有效），
-        cli.main() 那边也改成容忍 None（双保险，见该处注释）。
+ 拉子进程时若不接 stdio，子进程里 sys.stdout / sys.stderr 是 None，
+ adapters/cli.py 的 main 第一句就 .isatty → AttributeError → 静默 rc=1。
+ 实测：不接 stdio 时子进程 0.2s 退 rc=1；接上后 2s 内窗口建成。
+ 所以这里固定把新实例的 stdout/stderr 接到 restart_child.log（留痕 + 保流有效），
+ cli.main 那边也改成容忍 None（双保险，见该处注释）。
         """
         try:
             port = int(WIN.get("port") or DEFAULT_PORT)
@@ -679,35 +682,7 @@ class GuiApi:
                 threading.Timer(0.4, self._restart_sequence).start()
                 return True
             cmd = [sys.executable, os.path.join(ROOT, "main.py"), "ui", "--port", str(port)]
-            launcher = (
-                "import ctypes,os,subprocess,sys,time\n"
-                "def log(m):\n"
-                "    try:\n"
-                "        p = os.path.join(os.environ.get('LOCALAPPDATA',''), 'BugTavern', 'restart.log')\n"
-                "        os.makedirs(os.path.dirname(p), exist_ok=True)\n"
-                "        with open(p, 'a', encoding='utf-8') as f:\n"
-                "            f.write(time.strftime('%F %T') + ' [launcher] ' + m + '\\n')\n"
-                "    except Exception:\n"
-                "        pass\n"
-                "log('start, old pid=%s' % sys.argv[2])\n"
-                "h = ctypes.windll.kernel32.OpenProcess(0x00100000, False, int(sys.argv[2]))\n"
-                "if h:\n"
-                "    ctypes.windll.kernel32.WaitForSingleObject(h, 60000)\n"
-                "    log('old process exited')\n"
-                "else:\n"
-                "    log('OpenProcess failed (already gone?)')\n"
-                "try:\n"
-                "    errlog = os.path.join(os.environ.get('LOCALAPPDATA',''),\n"
-                "                          'BugTavern', 'restart_child.log')\n"
-                "    ef = open(errlog, 'w', encoding='utf-8', errors='replace')\n"
-                "    p = subprocess.Popen(sys.argv[3:], cwd=sys.argv[1],\n"
-                "                         env=dict(os.environ, BT_RESTART='1'),\n"
-                "                         stdout=ef, stderr=subprocess.STDOUT)\n"
-                "    log('spawned new instance pid=%s' % p.pid)\n"
-                "    time.sleep(2.5)\n"
-                "    log('child status after 2.5s: %r' % p.poll())\n"
-                "except Exception as e:\n"
-                "    log('spawn failed: %r' % e)\n")
+            launcher = _source_restart_launcher()
             subprocess.Popen([sys.executable, "-c", launcher, ROOT, str(os.getpid())] + cmd,
                              cwd=ROOT, creationflags=flags,
                              stdin=subprocess.DEVNULL,
@@ -726,10 +701,10 @@ class GuiApi:
         return True
 
     def set_locale(self, code=None):
-        """台账 #85：界面里换了语言 → 窗口标题和托盘（悬停提示 + 菜单）跟着换，不用重启。
+        """界面里换了语言 → 窗口标题和托盘（悬停提示 + 菜单）跟着换，不用重启。
 
-        只收 zh-CN / zh-TW / en（core/locales.py 归一；认不出的回落简体）。网页界面自己
-        已经切好文字，这里管的是 WebView 之外、由壳画的那几样。"""
+ 只收 zh-CN / zh-TW / en（core/locales.py 归一；认不出的回落简体）。网页界面自己
+ 已经切好文字，这里管的是 WebView 之外、由壳画的那几样。"""
         loc = normalize_locale(code)
         WIN["locale"] = loc
         title = ui_text.product_title(loc)
@@ -743,7 +718,7 @@ class GuiApi:
             pass
         try:
             WIN["win"].set_title(title)
-        except Exception:                              # noqa: BLE001  老壳没有 set_title
+        except Exception:                              # noqa: BLE001 老壳没有 set_title
             pass
         tray = TRAY.get("tray")
         if tray is not None:
@@ -753,20 +728,20 @@ class GuiApi:
     def drag_begin(self, sx=None, sy=None):
         """标题栏按下 → 把移动交回系统（WM_NCLBUTTONDOWN / HTCAPTION → SC_MOVE 循环）。
 
-        为什么不用「JS 记坐标 + Python 每帧 win.move()」：js_api 回调跑在非 UI 线程，
-        碰 pywebview 的 WinForms 属性会静默失败/滞后 —— 用户 2026-12-04 报的
-        「窗口化时拖不动」就是这条。交给 DefWindowProc 的模态移动循环，全程 C 侧跟手。
-        必须 PostMessage 不能 SendMessage：SendMessage 会同步等循环返回，期间 Python
-        回到解释器 → 死锁/GIL 崩。
+ 为什么不用「JS 记坐标 + Python 每帧 win.move」：js_api 回调跑在非 UI 线程，
+ 碰 pywebview 的 WinForms 属性会静默失败/滞后 —— 报的
+ 「窗口化时拖不动」就是这条。交给 DefWindowProc 的模态移动循环，全程 C 侧跟手。
+ 必须 PostMessage 不能 SendMessage：SendMessage 会同步等循环返回，期间 Python
+ 回到解释器 → 死锁/GIL 崩。
 
-        **关键一步（实测）**：Chromium/WebView2 在按下时握着鼠标 capture
-        （GetGUIThreadInfo 里 hwndCapture = WebView2 子窗口）。直接投 WM_NCLBUTTONDOWN，
-        SC_MOVE 循环一起来就被它把 capture 抢回去 → 循环立刻退出、窗口纹丝不动
-        （探针实测 delta=0）。所以先给子窗口群发 WM_CANCELMODE 让它们松手，
-        再投 WM_NCLBUTTONDOWN，循环才真能跑（实测 +90/+0 与注入位移相等）。
+ **关键一步（实测）**：Chromium/WebView2 在按下时握着鼠标 capture
+ （GetGUIThreadInfo 里 hwndCapture = WebView2 子窗口）。直接投 WM_NCLBUTTONDOWN，
+ SC_MOVE 循环一起来就被它把 capture 抢回去 → 循环立刻退出、窗口纹丝不动
+ （探针实测 delta=0）。所以先给子窗口群发 WM_CANCELMODE 让它们松手，
+ 再投 WM_NCLBUTTONDOWN，循环才真能跑（实测 +90/+0 与注入位移相等）。
 
-        sx/sy 只为兼容旧版 shell.js 的调用签名，不参与计算（位置以系统光标为准，
-        给 0 窗口会先跳一下）。
+ sx/sy 只为兼容旧版 shell.js 的调用签名，不参与计算（位置以系统光标为准，
+ 给 0 窗口会先跳一下）。
         """
         try:
             hwnd = find_window("BugTavern")
@@ -801,13 +776,13 @@ class GuiApi:
     def _restore_for_drag(self, hwnd):
         """最大化状态下拖标题栏 = 先还原成窗口化，再让窗口跟着光标走（Windows 原生行为）。
 
-        2026-12-05 用户要求补：之前最大化时 drag_begin 直接 return False，标题栏像死的。
+ 补：之前最大化时 drag_begin 直接 return False，标题栏像死的。
 
-        还原位置口径照原生：
-          · 横向按光标在标题栏里的**相对位置**等比缩放（光标在 70% 处，还原后窗口也让光标落 70%），
-            否则窗口会「跳」到屏幕左上角、和手指脱节；
-          · 纵向让标题栏仍然垫在光标底下（`dy` 取光标距窗口顶的距离，封顶一条标题栏高）。
-        还原后把圆角与边框色恢复成窗口化外观（最大化期间它们是关掉的）。
+ 还原位置说明照原生：
+ · 横向按光标在标题栏里的**相对位置**等比缩放（光标在 70% 处，还原后窗口也让光标落 70%），
+ 否则窗口会「跳」到屏幕左上角、和手指脱节；
+ · 纵向让标题栏仍然垫在光标底下（`dy` 取光标距窗口顶的距离，封顶一条标题栏高）。
+ 还原后把圆角与边框色恢复成窗口化外观（最大化期间它们是关掉的）。
         """
         try:
             from ctypes import wintypes as wt
@@ -853,11 +828,11 @@ class GuiApi:
         return False
 
     def resize_begin(self, edge=None):
-        """无边框窗口贴边拉伸（台账 #38）：JS 在边缘按下时调这里。
+        """无边框窗口贴边拉伸：JS 在边缘按下时调这里。
 
-        做法和 drag_begin 同一思路 —— 不在 js_api 线程里每帧调 pywebview，
-        而是起一个线程轮询系统光标 + 左键状态，用 SetWindowPos 直接改窗口矩形；
-        左键松开就停。这样不依赖 WebView2 的 mouseup，光标拖出窗口也能继续。
+ 做法和 drag_begin 同一思路 —— 不在 js_api 线程里每帧调 pywebview，
+ 而是起一个线程轮询系统光标 + 左键状态，用 SetWindowPos 直接改窗口矩形；
+ 左键松开就停。这样不依赖 WebView2 的 mouseup，光标拖出窗口也能继续。
         """
         edge = str(edge or "").lower()
         if edge not in ("n", "s", "e", "w", "ne", "nw", "se", "sw"):
@@ -905,7 +880,7 @@ class GuiApi:
 
 def _instance_names():
     """单实例作用域：默认数据目录沿用旧互斥体名；设了 BT_DATA_DIR（隔离数据 / 多台账并行）时
-    用数据目录哈希分域，互不抢窗口。返回 (tag, mutex_name, window_prop_name)。"""
+ 用数据目录哈希分域，互不抢窗口。返回 (tag, mutex_name, window_prop_name)。"""
     d = (os.environ.get("BT_DATA_DIR") or "").strip()
     if not d:
         return "default", "Local\\BugTavern.single", "BugTavern.Instance.default"
@@ -915,7 +890,7 @@ def _instance_names():
 
 def _mark_instance_window() -> None:
     """给本进程的顶层窗口打上实例标记（SetPropW），供同数据目录的二次启动按标记找窗口，
-    不会误认另一个数据目录（比如用户正在用的正式实例）的窗口。"""
+ 不会误认另一个数据目录（比如用户正在用的正式实例）的窗口。"""
     try:
         from ctypes import wintypes as wt
         u32 = ctypes.windll.user32
@@ -957,20 +932,20 @@ def _mark_instance_window() -> None:
 
 
 def _existing_instance(title_prefix, lenient: bool = False):
-    """单实例：已经有同产品窗口就把它叫到前台，本进程直接退出（用户 2026-12-01）。
+    """单实例：已经有同产品窗口就把它叫到前台，本进程直接退出。
 
-    为什么要它：三酒馆都是无边框自绘标题栏，重复启动会叠出第二个长得一模一样的窗口，
-    看不出来源、也容易点错。
+ 为什么要它：三酒馆都是无边框自绘标题栏，重复启动会叠出第二个长得一模一样的窗口，
+ 看不出来源、也容易点错。
 
-    - 「是不是第二个」用**命名互斥体**判（比找窗口稳：第一个实例窗口还没建出来时也分得清）；
-      默认数据目录沿用旧名 `Local\\BugTavern.single`；设了 `BT_DATA_DIR` 时按目录哈希分域
-      （台账 #86：便携版隔离测试 / 多台账并行不抢窗口）；
-    - 第二个实例进来后找同前缀的窗口（**包括收进托盘后 IsWindowVisible=False 的**），
-      先 SW_RESTORE 再 SetForegroundWindow，然后让 main() 返回 0 退出；
-      设了 `BT_DATA_DIR` 时只认带同一实例标记（SetPropW）的窗口；
-    - 任何一步失败都当没有限制（返回 False）——宁可多开一个窗口，也不能让程序起不来。
-    - lenient=True（重启流程，BT_RESTART=1）：不等待窗口（旧实例正在退出，等不到），
-      找不到就立刻放行继续启动（台账 #54 四轮：重启链路缩短到秒级）。
+ - 「是不是第二个」用**命名互斥体**判（比找窗口稳：第一个实例窗口还没建出来时也分得清）；
+ 默认数据目录沿用旧名 `Local\\BugTavern.single`；设了 `BT_DATA_DIR` 时按目录哈希分域
+
+ - 第二个实例进来后找同前缀的窗口（**包括收进托盘后 IsWindowVisible=False 的**），
+ 先 SW_RESTORE 再 SetForegroundWindow，然后让 main 返回 0 退出；
+ 设了 `BT_DATA_DIR` 时只认带同一实例标记（SetPropW）的窗口；
+ - 任何一步失败都当没有限制（返回 False）——宁可多开一个窗口，也不能让程序起不来。
+ - lenient=True（重启流程，BT_RESTART=1）：不等待窗口（旧实例正在退出，等不到），
+ 找不到就立刻放行继续启动。
     """
     if sys.platform != "win32":
         return False
@@ -1023,10 +998,10 @@ def _existing_instance(title_prefix, lenient: bool = False):
             u32.SetForegroundWindow(found[0])
             _restart_log("single-instance: found existing window, activating")
             return True
-        # 台账 #54（2026-12-08 用户：设置里点重启，关了没重开）：
+        
         # 互斥体在、窗口却找不到 = 旧进程还没退干净（残留互斥体）或早就没了。
         # 以前这里照样 return True → 新实例静默退出。宁可多开一个窗口，
-        # 也不能让程序起不来（与本函数 docstring 的口径一致）。
+        # 也不能让程序起不来（与本函数 docstring 的说明一致）。
         _restart_log("single-instance: mutex present but no window, continuing startup")
         return False
     except Exception:                            # noqa: BLE001
@@ -1036,10 +1011,10 @@ def _existing_instance(title_prefix, lenient: bool = False):
 def apply_window_icon(delay: float = 1.0) -> None:
     """把 bugtavern.ico 贴到窗口/任务栏（无边框窗口没有系统标题栏，图标只在任务栏与 Alt-Tab 用）。
 
-    两个实测坑（2026-12-01）：
-      · 必须声明 restype/argtypes：64 位下 HICON 默认按 c_int 截断，窗口图标没设上，
-        任务栏显示的是 pythonw.exe 的图标；
-      · 按标题找真正挂在桌面上的顶层窗口，别赌 `window.native.Handle` 一定是它。
+ 两个实测坑：
+ · 必须声明 restype/argtypes：64 位下 HICON 默认按 c_int 截断，窗口图标没设上，
+ 任务栏显示的是 pythonw.exe 的图标；
+ · 按标题找真正挂在桌面上的顶层窗口，别赌 `window.native.Handle` 一定是它。
     """
 
     def work():
@@ -1073,9 +1048,9 @@ def apply_window_icon(delay: float = 1.0) -> None:
 def find_window(title_prefix: str) -> int:
     """按窗口标题前缀找本进程的顶层窗口 HWND（0 = 没找到）。
 
-    pywebview 的 `window.native.Handle` 拿到的是 WinForms Form，而真正挂在桌面上的
-    顶层窗口未必是它；设 DWM 属性必须打在**可见的那个顶层窗口**上才有用（实测踩过）。
-    只认本进程 PID：同一台机器可能并行着别的数据目录（BT_DATA_DIR）的实例。
+ pywebview 的 `window.native.Handle` 拿到的是 WinForms Form，而真正挂在桌面上的
+ 顶层窗口未必是它；设 DWM 属性必须打在**可见的那个顶层窗口**上才有用（实测踩过）。
+ 只认本进程 PID：同一台机器可能并行着别的数据目录（BT_DATA_DIR）的实例。
     """
     try:
         from ctypes import wintypes as wt
@@ -1105,16 +1080,16 @@ def find_window(title_prefix: str) -> int:
 
 def ensure_taskbar_minimize(title: str = "BugTavern", delay: float = 1.0,
                             timeout: float = 90.0) -> None:
-    """台账 #57/#65（用户）：顶层时点任务栏图标应收起最小化。
+    """/（用户）：顶层时点任务栏图标应收起最小化。
 
-    Explorer 只在窗口带 WS_MINIMIZEBOX | WS_SYSMENU 时才把任务栏点击当
-    「最小化切换」发给窗口（发 WM_SYSCOMMAND/SC_MINIMIZE，DefWindowProc 要求
-    这两位才会真的最小化）。pywebview 的无边框窗这两位被摘掉了，补回去；
-    标题栏本来就没有（frameless），视觉无影响，只是让任务栏行为恢复正常。
+ Explorer 只在窗口带 WS_MINIMIZEBOX | WS_SYSMENU 时才把任务栏点击当
+ 「最小化切换」发给窗口（发 WM_SYSCOMMAND/SC_MINIMIZE，DefWindowProc 要求
+ 这两位才会真的最小化）。pywebview 的无边框窗这两位被摘掉了，补回去；
+ 标题栏本来就没有（frameless），视觉无影响，只是让任务栏行为恢复正常。
 
-    #65 补丁：原来只等 1s 找一次窗口——WebView2 冷启动/后端拉起慢的时候窗口还没建出来，
-    这一次就白等了，样式永远补不上（用户那边表现就是「有时能收、有时不收」）。
-    改成一直找到为止（最多 timeout 秒），并连续几次确认样式没被 WinForms 改回去。
+ 补丁：原来只等 1s 找一次窗口——WebView2 冷启动/后端拉起慢的时候窗口还没建出来，
+ 这一次就白等了，样式永远补不上（用户那边表现就是「有时能收、有时不收」）。
+ 改成一直找到为止（最多 timeout 秒），并连续几次确认样式没被 WinForms 改回去。
     """
     def work():
         try:
@@ -1147,12 +1122,12 @@ def ensure_taskbar_minimize(title: str = "BugTavern", delay: float = 1.0,
 
 
 def round_window(delay: float = 1.2) -> None:
-    """DWM 圆角 + 统一边框色（#241E18），与其它酒馆保持一致（用户 2026-12-01 2a）。
+    """DWM 圆角 + 统一边框色，与其它酒馆保持一致。
 
-    两个实测坑：
-      · 首次设置常常赶在窗口真出来/被激活之前 → 属性设了但 DWM 不重画边框，
-        要反复设几次并补一发 SWP_FRAMECHANGED 逼它重画；
-      · `window.native.Handle` 不是桌面上那个顶层窗口 → 一律按标题找 HWND。
+ 两个实测坑：
+ · 首次设置常常赶在窗口真出来/被激活之前 → 属性设了但 DWM 不重画边框，
+ 要反复设几次并补一发 SWP_FRAMECHANGED 逼它重画；
+ · `window.native.Handle` 不是桌面上那个顶层窗口 → 一律按标题找 HWND。
     """
     def work():
         try:
@@ -1186,12 +1161,47 @@ def round_window(delay: float = 1.2) -> None:
     threading.Thread(target=work, daemon=True).start()
 
 
+def _source_restart_launcher() -> str:
+    """源码版重启等待器的内联脚本。"""
+    log_path = repr(runtime.restart_log_path())
+    child_path = repr(runtime.restart_child_log_path())
+    return (
+        "import ctypes,os,subprocess,sys,time\n"
+        "def log(m):\n"
+        "    try:\n"
+        "        p = " + log_path + "\n"
+        "        os.makedirs(os.path.dirname(p), exist_ok=True)\n"
+        "        with open(p, 'a', encoding='utf-8') as f:\n"
+        "            f.write(time.strftime('%F %T') + ' [launcher] ' + m + '\\n')\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "log('start, old pid=%s' % sys.argv[2])\n"
+        "h = ctypes.windll.kernel32.OpenProcess(0x00100000, False, int(sys.argv[2]))\n"
+        "if h:\n"
+        "    ctypes.windll.kernel32.WaitForSingleObject(h, 60000)\n"
+        "    log('old process exited')\n"
+        "else:\n"
+        "    log('OpenProcess failed (already gone?)')\n"
+        "try:\n"
+        "    errlog = " + child_path + "\n"
+        "    os.makedirs(os.path.dirname(errlog), exist_ok=True)\n"
+        "    ef = open(errlog, 'w', encoding='utf-8', errors='replace')\n"
+        "    p = subprocess.Popen(sys.argv[3:], cwd=sys.argv[1],\n"
+        "                         env=dict(os.environ, BT_RESTART='1'),\n"
+        "                         stdout=ef, stderr=subprocess.STDOUT)\n"
+        "    log('spawned new instance pid=%s' % p.pid)\n"
+        "    time.sleep(2.5)\n"
+        "    log('child status after 2.5s: %r' % p.poll())\n"
+        "except Exception as e:\n"
+        "    log('spawn failed: %r' % e)\n")
+
+
 def restart_waiter_main(argv) -> int:
     """便携 exe 的重启等待器（`BugTavern.exe --bt-restart-waiter <old_pid> <port>`）。
 
-    无系统 Python 可借，所以由 exe 自己扮演旧版 `-c` 启动器：等旧进程真正退出（最多 60s）→
-    用 BT_RESTART=1 拉起 `BugTavern.exe ui --port <port>`，输出接 restart_child.log，
-    每一步写 restart.log（与源码版同一套口径，见 GuiApi.restart_app）。
+ 无系统 Python 可借，所以由 exe 自己扮演旧版 `-c` 启动器：等旧进程真正退出（最多 60s）→
+ 用 BT_RESTART=1 拉起 `BugTavern.exe ui --port <port>`，输出接 restart_child.log，
+ 每一步写 restart.log（与源码版同一套说明，见 GuiApi.restart_app；路径随当前数据目录）。
     """
     try:
         old_pid = int(argv[0])
@@ -1242,6 +1252,10 @@ def restart_waiter_main(argv) -> int:
 def main(argv=None) -> int:
     enable_dpi_awareness()
     _ensure_stdio()
+    try:
+        runtime.rotate_logs_on_startup()          # 日志按需轮转
+    except Exception:                              # noqa: BLE001
+        pass
     import argparse
     ap = argparse.ArgumentParser(prog="bt ui")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -1253,9 +1267,9 @@ def main(argv=None) -> int:
         _restart_log("ui exit: another instance took over")
         return 0
     port = a.port
-    loc = shell_locale()                            # 台账 #85：界面语言（设置里的 locale）
+    loc = shell_locale()                            # 界面语言（设置里的 locale）
     if sys.platform == "win32":
-        # 台账 #86：桌面窗口依赖系统的 WebView2 运行时；缺失时先说明、经同意再下载校验安装（原生对话框）
+        # 桌面窗口依赖系统的 WebView2 运行时；缺失时先说明、经同意再下载校验安装（原生对话框）
         from adapters import webview2
         if not webview2.ensure_runtime(loc):
             _restart_log("ui exit: WebView2 runtime missing (declined / install failed)")
@@ -1273,7 +1287,7 @@ def main(argv=None) -> int:
     if not alive(port):
         _t0 = time.time()
         proc = _spawn_backend(port)
-        for _ in range(200):                     # 最多等 30s（台账 #54：重启时旧服务松口要时间）
+        for _ in range(200):                     # 最多等 30s
             if alive(port):
                 break
             time.sleep(0.15)
@@ -1292,7 +1306,7 @@ def main(argv=None) -> int:
     WIN["locale"] = loc
     title = ui_text.product_title(WIN["locale"])
     dark_titlebar(title)
-    ensure_taskbar_minimize("BugTavern")            # 台账 #57：任务栏点击切换最小化
+    ensure_taskbar_minimize("BugTavern")            # 任务栏点击切换最小化
     print("[ui] creating window -> http://127.0.0.1:%d" % port, flush=True)
     url = "http://127.0.0.1:%d/?shell=gui" % port
     api = GuiApi()
@@ -1304,11 +1318,11 @@ def main(argv=None) -> int:
                                 frameless=True, easy_drag=False, js_api=api)
     WIN["win"] = win
     _restart_log("window created")
-    _mark_instance_window()                         # 台账 #86：给本实例窗口打标记（隔离数据目录的二次启动用）
+    _mark_instance_window()                         # 给本实例窗口打标记（隔离数据目录的二次启动用）
     apply_window_icon()
     round_window()
 
-    # ---- 台账 #48：后台服务看门狗 ----
+    # ----后台服务看门狗 ----
     # 壳对「端口上已有的服务」是复用不接管（proc=None）；那个进程一旦被人停掉或自己崩了，
     # 页面点刷新就是 ERR_CONNECTION_REFUSED 错误页，只能重启软件。看门狗每 3s 探一次，
     # 端口空了就自己拉起服务并把窗口导回页面（错误页也会被顶掉），壳从此自愈。
@@ -1349,7 +1363,7 @@ def main(argv=None) -> int:
         win.events.loaded += _show_when_ready       # 页面加载完 → 显示（pywebview ≥3.4）
     except Exception:                               # noqa: BLE001
         pass
-    # 托盘常驻（2026-11-30）：× = 收进托盘；菜单「退出」才真结束
+    # 托盘常驻：× = 收进托盘；菜单「退出」才真结束
     def _start_tray():
         try:
             from adapters.tray import Tray

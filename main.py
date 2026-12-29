@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """BugTavern 组装壳：唯一同时认识 core 与 adapters 的地方。
 
-    python main.py add "标题" -p wy
-    python main.py ls
-    python main.py serve --open     # 浏览器面板
-    python main.py ui               # 桌面窗口（WebView2）
+ python main.py add "标题" -p wy
+ python main.py ls
+ python main.py serve --open # 浏览器面板
+ python main.py ui # 桌面窗口（WebView2）
 """
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ import sys
 
 
 def _relaunch_branded() -> bool:
-    """桌面窗口改由 .venv\\Scripts\\BugTavern.exe 跑（台账 BugTavern #28/#31）。
+    """桌面窗口改由 .venv\\Scripts\\BugTavern.exe 跑。
 
-    为什么要在入口里再兜一层：桌面快捷方式走的是 tools/launch.vbs → pythonw.exe main.py ui，
-    根本不经过 bt.cmd；venv 的 pythonw.exe 又是中转器，任务管理器里一路显示 Python。
-    所以不管从哪进来，只要发现自己是 python/pythonw 就换成 BugTavern.exe 重新拉起自己。
-    非 ui 子命令（CLI 干活）保持原样，不换。
+ 为什么要在入口里再兜一层：桌面快捷方式走的是 tools/launch.vbs → pythonw.exe main.py ui，
+ 根本不经过 bt.cmd；venv 的 pythonw.exe 又是中转器，任务管理器里一路显示 Python。
+ 所以不管从哪进来，只要发现自己是 python/pythonw 就换成 BugTavern.exe 重新拉起自己。
+ 非 ui 子命令（CLI 干活）保持原样，不换。
     """
     if sys.platform != "win32":
         return False
@@ -41,16 +41,22 @@ def _relaunch_branded() -> bool:
 
 
 def _boot_log(msg: str) -> None:
-    """启动链路诊断（台账 #54）：写 %LOCALAPPDATA%\\BugTavern\\restart.log，只追加。
+    """启动链路诊断：写当前生效数据目录 `log/restart.log`，只追加。
 
-    只用来回答「新实例到底有没有跑到 Python」；任何失败都吞掉，不许挡启动。
+ 只用来回答「新实例到底有没有跑到 Python」；任何失败都吞掉，不许挡启动。
+默认数据目录时是 `%LOCALAPPDATA%\\BugTavern\\BugTavern_System\\log\\restart.log`；
+ 自定义数据目录时随数据目录，不再往默认位置多写（数据目录路径失效时回落默认位置）。
     """
     try:
         import time
-        d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
-                         "BugTavern")
-        os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "restart.log"), "a", encoding="utf-8") as f:
+        try:
+            from adapters import runtime
+            path = runtime.restart_log_path()
+        except Exception:                          # noqa: BLE001
+            base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+            path = os.path.join(base, "BugTavern", "BugTavern_System", "log", "restart.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S") + " [main] " + str(msg) + "\n")
     except Exception:                             # noqa: BLE001
         pass

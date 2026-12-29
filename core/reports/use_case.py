@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""报告口径：只从条目 + 事件流现算，不落第二份事实。"""
+"""报告说明：只从条目 + 事件流现算，不落第二份事实。"""
 from __future__ import annotations
 
 from collections import Counter
@@ -87,7 +87,7 @@ class Reporter:
 
     def week(self, start: str, end: str, project: str | None = None,
              as_of: str | None = None) -> WeekReport:
-        # 逾期口径（2026-12-02 用户定）：**截止日早于 as_of（默认 end）** 才算逾期。
+        # 逾期说明：**截止日早于 as_of（默认 end）** 才算逾期。
         # 查历史周报时 as_of 就是那周的周日；查本周时调用方传「今天」，
         # 否则「本周内但还没到期」的条目会被误算成逾期。
         cutoff = (as_of or end)[:10]
@@ -97,14 +97,24 @@ class Reporter:
         open_items = [i for i in items if i.status not in TERMINAL]
         blocked = [i for i in open_items if i.status == "blocked"]
         overdue = [i for i in open_items if i.due and i.due[:10] < cutoff]
-        reopened = []
-        for i in items:
-            for e in self.repo.events(i.id, project=i.project):
+        bulk = getattr(self.repo, "events_between", None)
+        if callable(bulk):
+            reopened_keys = set()
+            for proj, iid, e in bulk(start, end, project=project, kinds=["status"]):
                 if e.kind == "status" and e.payload.get("to") == "new" \
                         and e.payload.get("from") in TERMINAL \
                         and start <= e.at[:10] <= end:
-                    reopened.append(i)
-                    break
+                    reopened_keys.add((proj, iid))
+            reopened = [i for i in items if (i.project, i.id) in reopened_keys]
+        else:
+            reopened = []
+            for i in items:
+                for e in self.repo.events(i.id, project=i.project):
+                    if e.kind == "status" and e.payload.get("to") == "new" \
+                            and e.payload.get("from") in TERMINAL \
+                            and start <= e.at[:10] <= end:
+                        reopened.append(i)
+                        break
         open_items.sort(key=lambda i: (i.priority or "P9", i.id))
         return WeekReport(start=start, end=end, project=project, as_of=cutoff,
                           new=new, closed=closed,

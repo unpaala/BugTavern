@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""台账 #86 续：Windows 集成（登录自动启动 + 当前用户桌面快捷方式）回归。
+"""Windows 集成（登录自动启动 + 当前用户桌面快捷方式）回归。
 
 只用隔离替身：
-  · 注册表写到 HKCU\\Software\\BugTavernTest\\run-<uuid>（测试专用子键，不碰真实 Run 项）；
-  · 桌面 / 公共桌面用 BT_TEST_DESKTOP_DIR / BT_TEST_PUBLIC_DESKTOP_DIR 指到临时目录；
-  · 真实 .lnk 用 Windows Shell COM 创建在临时目录里，读回校验目标 / 参数 / 工作目录 / 图标。
+ · 注册表写到 HKCU\\Software\\BugTavernTest\\run-<uuid>（测试专用子键，不碰真实 Run 项）；
+ · 桌面 / 公共桌面用 BT_TEST_DESKTOP_DIR / BT_TEST_PUBLIC_DESKTOP_DIR 指到临时目录；
+ · 真实 .lnk 用 Windows Shell COM 创建在临时目录里，读回校验目标 / 参数 / 工作目录 / 图标。
 直接跑：python tests/test_win_integration.py
 """
 from __future__ import annotations
@@ -19,8 +19,11 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
+from _isolation import isolated_env                              # noqa: E402
 from adapters import win_integration as wi                            # noqa: E402
 
 WIN = sys.platform == "win32"
@@ -242,6 +245,13 @@ def test_autostart_registry_isolated_subkey():
 def test_desktop_shortcut_real_lnk_in_isolated_dirs():
     if not WIN:
         return
+    # COM / Shell 在自定义 LOCALAPPDATA 下会建 Shell 缓存目录 —— 用本测试自己的临时
+    # 环境包住，避免落到外层模拟真实目录。
+    with isolated_env():
+        _desktop_shortcut_real_lnk_impl()
+
+
+def _desktop_shortcut_real_lnk_impl():
     with tempfile.TemporaryDirectory() as td:
         user_dir = os.path.join(td, "重定向 桌面 目录")
         public_dir = os.path.join(td, "公共 桌面 目录")
@@ -251,10 +261,18 @@ def test_desktop_shortcut_real_lnk_in_isolated_dirs():
         os.environ["BT_TEST_PUBLIC_DESKTOP_DIR"] = public_dir
         old_spec = wi.launch_spec
         try:
-            # 默认读真实 Known Folder（只读、不写）
+            # 默认走 Known Folder 分支：用替身 _known_folder 验证（不触发真实 Shell 向外层 LOCALAPPDATA 写缓存）
             for k in ("BT_TEST_DESKTOP_DIR", "BT_TEST_PUBLIC_DESKTOP_DIR"):
                 os.environ.pop(k, None)
-            ru, rp = wi.desktop_dirs()
+            real_known = wi._known_folder
+            wi._known_folder = lambda fid: (user_dir if fid == wi.FOLDERID_DESKTOP
+                                            else public_dir)
+            try:
+                ru, rp = wi.desktop_dirs()
+            finally:
+                wi._known_folder = real_known
+            assert os.path.normcase(ru) == os.path.normcase(user_dir), ru
+            assert os.path.normcase(rp) == os.path.normcase(public_dir), rp
             assert os.path.isabs(ru) and os.path.isabs(rp), (ru, rp)
             assert os.path.isdir(ru) and os.path.isdir(rp)
             os.environ["BT_TEST_DESKTOP_DIR"] = user_dir

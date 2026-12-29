@@ -6,7 +6,7 @@ STATUSES = (
     "spark", "new", "in_progress", "blocked", "closed",
 )
 
-# 显示名用英文（用户 2026-11-30：先只放这 4 个）。
+# 显示名用英文。
 # 内部 key 仍用 new（不叫 open）——「未闭」的统计键 out["open"] 一直在用，
 # 改名会连带改 cli/app.js/reports 三处，没必要。
 LABELS = {
@@ -19,12 +19,12 @@ LABELS = {
 
 TERMINAL = frozenset({"closed"})
 
-#: 默认列表 / AI inbox 里不出现；只有显式 `status=spark` 才查出来（台账 #73）。
+# 默认列表 / AI inbox 里不出现；只有显式 `status=spark` 才查出来。
 HIDDEN_BY_DEFAULT = frozenset({"spark"})
 
 # 一张表说清：从哪能到哪。改流程只改这里。
 ALLOWED: dict[str, tuple[str, ...]] = {
-    # 台账 #73（2026-12-12 用户）：灵感卡只能转成 Open，转过去就不能再变回 Spark。
+    # 灵感卡只能转成 Open，转过去就不能再变回 Spark。
     "spark": ("new",),
     "new": ("in_progress", "blocked", "closed"),
     "in_progress": ("blocked", "closed"),

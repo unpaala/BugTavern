@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""契约测试：守「内外分离」+ 状态机 + 报告口径。纯标准库，不碰真库。"""
+"""契约测试：守「内外分离」+ 状态机 + 报告说明。纯标准库，不碰真库。"""
 from __future__ import annotations
 
 import ast
@@ -24,7 +24,7 @@ FORBIDDEN = {"sqlite3", "requests", "httpx", "subprocess", "socket", "urllib", "
 class FakeRepo:
     """内存实现：证明 core 不依赖具体存储。
 
-    编号按项目从 #1 起，所以内部用 (project, id) 做键。
+ 编号按项目从 #1 起，所以内部用 (project, id) 做键。
     """
 
     def __init__(self):
@@ -151,7 +151,7 @@ def test_create_and_query_with_fake_repo():
 
 
 def test_item_id_restarts_per_project():
-    """2026-12-03 用户：编号按项目从 #1 起，跨项目可以重号。"""
+    """编号按项目从 #1 起，跨项目可以重号。"""
     repo = FakeRepo()
     board = ItemBoard(repo, clock_at("2026-12-03T09:00:00"))
     a = board.create("雾隐谷", "A", owner="我")
@@ -195,7 +195,7 @@ def test_illegal_transition_rejected():
 
 
 def test_four_state_flow():
-    """2026-11-30 状态精简为 4 个：Open / In Progress / Blocked / Closed。"""
+    """状态精简为 4 个：Open / In Progress / Blocked / Closed。"""
     board = ItemBoard(FakeRepo(), clock_at("2026-11-30T09:00:00"))
     it = board.create("WY", "x", owner="我")
     board.move(it.id, "in_progress")
@@ -227,7 +227,7 @@ def test_field_validation():
 
 
 def test_project_rules():
-    """2026-12-01 用户 2 / 5：项目只要名字（中文英文都行），别名可选。"""
+    """项目只要名字（中文英文都行），别名可选。"""
     pb = ProjectBook(FakeRepo(), clock_at("2026-12-01T09:00:00"))
     p = pb.add("雾隐谷 试炼场", alias="wy")
     assert p.code == p.name == "雾隐谷 试炼场" and p.alias == "wy"
@@ -249,14 +249,14 @@ def test_project_rules():
 
 
 def test_project_ensure_creates_missing():
-    """2026-12-02 回归：建卡时项目还没登记 → ensure 自动建（原先这里 500 / Failed to fetch）。"""
+    """回归：建卡时项目还没登记 → ensure 自动建（原先这里 500 / Failed to fetch）。"""
     pb = ProjectBook(FakeRepo(), clock_at("2026-12-02T09:00:00"))
     p = pb.ensure("雾隐谷")
     assert p.code == "雾隐谷" and pb.ensure("雾隐谷").code == "雾隐谷"
 
 
 def test_severity_removed():
-    """2026-12-02 用户：去掉严重度，只留优先级；旧数据字段不再接受 / 暴露。"""
+    """去掉严重度，只留优先级；旧数据字段不再接受 / 暴露。"""
     assert "severity" not in EDITABLE
     board = ItemBoard(FakeRepo(), clock_at("2026-12-02T09:00:00"))
     try:
@@ -268,7 +268,7 @@ def test_severity_removed():
 
 
 def test_description_is_single_text_field():
-    """2026-12-02 用户：环境 / 复现 / 期望 / 实际合并成 description；模块改用 tags。"""
+    """环境 / 复现 / 期望 / 实际合并成 description；模块改用 tags。"""
     board = ItemBoard(FakeRepo(), clock_at("2026-12-02T09:00:00"))
     it = board.create("WY", "x", description="环境：Win11\n复现：点导出\n期望：完整", owner="我")
     assert it.description.startswith("环境：Win11")
@@ -282,7 +282,7 @@ def test_description_is_single_text_field():
 
 
 def test_custom_card_kind_is_allowed():
-    """2026-12-03 用户：卡片类型是项目自己的清单，core 不再写死 bug/task。"""
+    """卡片类型是项目自己的清单，core 不再写死 bug/task。"""
     board = ItemBoard(FakeRepo(), clock_at("2026-12-03T09:00:00"))
     it = board.create("WY", "x", kind="Feature", owner="我")
     assert it.kind == "Feature"
@@ -328,7 +328,7 @@ def test_create_records_author_and_operations_keep_actor():
 
 
 def test_board_tag_filter():
-    """2026-12-02 用户：条目可勾选标签，看板能按标签筛。"""
+    """条目可勾选标签，看板能按标签筛。"""
     board = ItemBoard(FakeRepo(), clock_at("2026-12-02T09:00:00"))
     a = board.create("WY", "带导出标签", tags=("导出",), owner="我")
     board.create("WY", "没标签", owner="我")
@@ -357,7 +357,7 @@ def test_comment_keeps_text_and_attachments():
         raise AssertionError("空更新应拒绝")
 
 
-# ---------- 5. 报告口径 ----------
+# ---------- 5. 报告说明 ----------
 def test_week_report_counts():
     repo = FakeRepo()
     t = {"now": "2026-11-24T10:00:00"}
@@ -387,15 +387,15 @@ def test_overdue_uses_as_of_not_week_end():
     got = sorted(i.id for i in rep.overdue)
     assert got == [past.id], got
     assert rep.as_of == "2026-12-02"
-    # 不传 as_of 时退回「截止早于周末」的旧口径（历史周报用）
+    # 不传 as_of 时退回「截止早于周末」的旧说明（历史周报用）
     rep2 = Reporter(repo).week("2026-11-30", "2026-12-06")
     assert sorted(i.id for i in rep2.overdue) == sorted([past.id, today.id, later.id])
 
 
 def test_board_order_overdue_priority_then_updated():
-    """2026-12-09 #61 用户重定口径：状态只分 closed / 非 closed；
-    非 closed 按「优先级高在前 → 更新时间倒序」排，closed 一律沉底只按更新时间排；
-    逾期不参与排序（周报里照旧标）。"""
+    """重定说明：状态只分 closed / 非 closed；
+ 非 closed 按「优先级高在前 → 更新时间倒序」排，closed 一律沉底只按更新时间排；
+ 逾期不参与排序（周报里照旧标）。"""
     class Clock:
         def __init__(self):
             self.t = "2026-12-01T08:00:00"
@@ -435,7 +435,7 @@ def test_board_order_overdue_priority_then_updated():
     tail = [i.id for i in board.board(project="WY") if i.priority == "P2"]
     assert tail == [g.id, f.id], tail
 
-    # 2026-12-08 #42：已结束的卡片不按优先级排，只按更新时间倒序
+    # 已结束的卡片不按优先级排，只按更新时间倒序
     clock.t = "2026-12-04T15:00:00"
     x = board.create("WY", "已结束 P0 较早", priority="P0", owner="我")
     clock.t = "2026-12-04T15:05:00"
@@ -449,8 +449,8 @@ def test_board_order_overdue_priority_then_updated():
 
 
 def test_attachment_names_unique_within_one_update():
-    """台账 #60 二轮：粘贴图全叫 image.png → 一条更新内附件名必须唯一，
-    更新正文里的 [文件名] 指引标记才对得上唯一一个附件。"""
+    """粘贴图全叫 image.png → 一条更新内附件名必须唯一，
+ 更新正文里的 [文件名] 指引标记才对得上唯一一个附件。"""
     from core.items.attachments import split_ext, unique_attachment_names
     assert unique_attachment_names(["image.png", "image.png", "image.png"]) == \
         ["image.png", "image-2.png", "image-3.png"]
@@ -465,8 +465,8 @@ def test_attachment_names_unique_within_one_update():
 
 
 def test_spark_is_hidden_by_default_and_only_goes_to_open():
-    """台账 #73（2026-12-12 用户）：灵感卡默认不出现，只有显式筛 spark 才查；
-    Spark → Open 单向，转过去不能再回 Spark。"""
+    """灵感卡默认不出现，只有显式筛 spark 才查；
+ Spark → Open 单向，转过去不能再回 Spark。"""
     board = ItemBoard(FakeRepo(), clock_at("2026-12-12T09:00:00"))
     s = board.create("WY", "一个想法", spark=True, description="先记着",
                      priority="P0", owner="someone", tags=("点子",))
@@ -479,7 +479,7 @@ def test_spark_is_hidden_by_default_and_only_goes_to_open():
     assert [i.id for i in board.board(project="WY", statuses=["spark"])] == [s.id]
     st = board.stats("WY")
     assert st["spark"] == 1 and st["open"] == 0
-    # Spark → Open（台账 #77：转成正式卡片前必须先把指派给填上）
+    # Spark → Open
     for call in (lambda: board.move(s.id, "new", project="WY"),
                  lambda: board.journal(s.id, project="WY", status="new")):
         try:
@@ -509,7 +509,7 @@ def test_spark_is_hidden_by_default_and_only_goes_to_open():
 
 
 def test_non_spark_card_needs_an_owner():
-    """台账 #77（2026-12-15 用户）：除 Spark 外所有卡片必须有指派对象；非 Spark 不能把指派给清空。"""
+    """除 Spark 外所有卡片必须有指派对象；非 Spark 不能把指派给清空。"""
     repo = FakeRepo()
     board = ItemBoard(repo, clock_at("2026-12-15T10:00:00"))
     for kw in ({}, {"owner": ""}, {"owner": "  "}):
@@ -536,8 +536,8 @@ def test_non_spark_card_needs_an_owner():
     assert board.update(it.id, project="WY", owner="张三").owner == "张三"
 
 def test_user_pool_rules_are_in_core():
-    """台账 #84：用户池 / 仓库成员的规则在 core（纯规则、不碰 IO），adapters 只是存盘。
-    「我的用户名」一定是普通用户且不能删；仓库至少保留一个成员；仓库成员只能引用池子。"""
+    """用户池 / 仓库成员的规则在 core（纯规则、不碰 IO），adapters 只是存盘。
+ 「我的用户名」一定是普通用户且不能删；仓库至少保留一个成员；仓库成员只能引用池子。"""
     from core.projects import members as mem
     pool = mem.normalize_pool([{"name": "unpaala", "kind": "agent"}, "Reviewer"], self_name="unpaala")
     assert [(u.name, u.kind) for u in pool] == [("unpaala", "user"), ("Reviewer", "user")]

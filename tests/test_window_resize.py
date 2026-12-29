@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#38：无边框窗口贴边拉伸的几何计算（纯函数，不真开窗口）。"""
+"""无边框窗口贴边拉伸的几何计算（纯函数，不真开窗口）。"""
 from __future__ import annotations
 
 import os

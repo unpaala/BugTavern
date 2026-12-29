@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from .model import NAME_RE, Project
+from .model import NAME_RE, Project, repo_name_problem
 from .repository import ProjectRepository
 
 
@@ -18,16 +18,24 @@ class ProjectBook:
         self.now = now
 
     def add(self, name: str, alias: str = "", repo_path: str = "", note: str = "",
-            db_path: str | None = None) -> Project:
+            db_path: str | None = None, parent: str | None = None) -> Project:
         """建项目：只给名字就够（中文 / 英文都行），code 默认取名字。
 
-        alias 可选，纯为省敲字；db_path 可选，由界面挑（可指向云盘）。
+ alias 可选，纯为省敲字；db_path 可选（旧的显式库路径兼容）；
+ parent 可选 = 仓库父目录。
         """
-        name = (name or "").strip()
-        if not name:
+        raw_name = "" if name is None else str(name)
+        if not raw_name.strip():
             raise ValueError("项目名字不能为空")
+        if raw_name != raw_name.strip():
+            raise ValueError("仓库名字不能以空格开头或结尾（不能用作文件夹名）")
+        name = raw_name.strip()
         if not NAME_RE.match(name):
             raise ValueError("项目名字不能含 \\ / : * ? \" < > | 这些字符，也不要超 40 字")
+        # 新建仓库时仓库名必须能原样当文件夹名
+        problem = repo_name_problem(name)
+        if problem:
+            raise ValueError(problem)
         if self.repo.get_project(name) or self.resolve(name):
             raise ValueError("项目 %s 已存在" % name)
         alias = (alias or "").strip()
@@ -35,9 +43,12 @@ class ProjectBook:
             raise ValueError("别名 %s 已经被别的项目占了" % alias)
         p = Project(code=name, name=name, repo_path=repo_path, note=note,
                     alias=alias, created_at=self.now())
-        # 每个项目一个独立库；db_path 由界面挑（可指向云盘），不传就落在默认目录
+        # 每个项目一个独立库；不传路径时由仓储落在默认父目录的 <仓库名>/issues.db
         try:
-            self.repo.add_project(p, db_path=db_path)
+            if parent is not None:
+                self.repo.add_project(p, db_path=db_path, parent=parent)
+            else:
+                self.repo.add_project(p, db_path=db_path)
         except TypeError:                    # 老仓储（单库）没有这个参数
             self.repo.add_project(p)
         return p

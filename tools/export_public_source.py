@@ -2,15 +2,15 @@
 """BugTavern 公开源码导出（无 Git 历史、白名单拷贝）与本地发布材料生成。
 
 用法（在仓库根目录运行）：
-    python tools/export_public_source.py --out D:\\bt-release
-    python tools/export_public_source.py --out D:\\bt-release --build-portable
+ python tools/export_public_source.py --out D:\\bt-release
+ python tools/export_public_source.py --out D:\\bt-release --build-portable
 
 做什么：
-  1. 只按白名单读取当前工作树的源码 / 测试 / 资源 / 文档 / 构建脚本，不复制 .git、
-     运行数据、日志、配置、缓存、临时目录；
-  2. 在新的空目录中生成 source/，由 GitHub 按公开标签提供源码下载。
-  3. 指定 --build-portable 时，从导出源码构建便携包，在 release/ 放 ZIP 和
-     SHA256SUMS.txt，批次根目录放 RELEASE_NOTES.md。
+ 1. 只按白名单读取当前工作树的源码 / 测试 / 资源 / 文档 / 构建脚本，不复制 .git、
+ 运行数据、日志、配置、缓存、临时目录；
+ 2. 在新的空目录中生成 source/，由 GitHub 按公开标签提供源码下载。
+ 3. 指定 --build-portable 时，从导出源码构建便携包，在 release/ 放 ZIP 和
+ SHA256SUMS.txt，批次根目录放 RELEASE_NOTES.md。
 """
 from __future__ import annotations
 
@@ -23,6 +23,17 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_NAME = "BugTavern"
+
+README_SCREENSHOTS = [
+    "assets/readme/bakery-row-17.png",
+    "assets/readme/bakery-row-17-zh.png",
+    "assets/readme/midnight-walks-24.png",
+    "assets/readme/midnight-walks-24-zh.png",
+    "assets/readme/quick-note-31.png",
+    "assets/readme/quick-note-31-zh.png",
+    "assets/readme/workbench-overview.png",
+    "assets/readme/workbench-overview-zh.png",
+]
 
 # 白名单：只导出这些顶层文件与目录（目录内跳过缓存 / 运行产物 / 隐藏 Git 目录）
 INCLUDE_FILES = [
@@ -40,6 +51,7 @@ INCLUDE_FILES = [
     "requirements-build.txt",
     "requirements-desktop.txt",
     "assets/logomark.png",
+    *README_SCREENSHOTS,
     "bugtavern.ico",
     "tools/build_portable.py",
     "tools/export_public_source.py",

@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""台账 #84（2026-12-20 用户）：重新设计用户名系统。
+"""重新设计用户名系统。
 
-  · 用户先登记进**全局用户池**（设置 → 个人信息 → 用户管理），分 普通用户 / AI Agent 两种；
-  · 仓库成员只能从池子里加 / 减，不能在仓库里凭空建新名字；
-  · 每个仓库至少保留一个成员；新建仓库默认把当前用户（设置里的用户名）加进去；
-  · 设置里的用户名一定是池子里的普通用户，不能删、不能改成 AI Agent；
-  · 只有 AI Agent 用户右键才有「查看提示词」；
-  · 在池子里改名 = 所有仓库的成员 + 卡片的指派一起换；改成已有名字 = 合并（同标签 / 类型口径）；
-  · 升级时把各仓库已有成员并进池子（按名字去重），老库照常可用。
+ · 用户先登记进**全局用户池**（设置 → 个人信息 → 用户管理），分 普通用户 / AI Agent 两种；
+ · 仓库成员只能从池子里加 / 减，不能在仓库里凭空建新名字；
+ · 每个仓库至少保留一个成员；新建仓库默认把当前用户（设置里的用户名）加进去；
+ · 设置里的用户名一定是池子里的普通用户，不能删、不能改成 AI Agent；
+ · 只有 AI Agent 用户右键才有「查看提示词」；
+ · 在池子里改名 = 所有仓库的成员 + 卡片的指派一起换；改成已有名字 = 合并（同标签 / 类型说明）；
+ · 升级时把各仓库已有成员并进池子（按名字去重），老库照常可用。
 
 全部用临时目录，不碰真实配置 / 真库。既可以直接跑（python tests/test_user_pool.py），
 函数也可以被 pytest 挨个挑着跑。
@@ -105,7 +105,7 @@ def test_core_pool_edit_rules():
     assert merged is False
     assert _kinds(pool) == [("unpaala", "user"), ("Reviewer", "agent"),
                             ("Kass", "user"), ("Rook", "agent")]
-    # 改成已有名字 = 合并（台账 #76 同标签 / 类型口径）：被改名的删掉，已有的位置 / 类型不变
+    # 改成已有名字 = 合并：被改名的删掉，已有的位置 / 类型不变
     merged_pool, merged = mem.rename_user(pool, "Kass", "Reviewer")
     assert merged is True
     assert _kinds(merged_pool) == [("unpaala", "user"), ("Reviewer", "agent"), ("Rook", "agent")]
@@ -162,7 +162,9 @@ def test_core_pool_edit_rules():
 
 # ---------- 2. 存盘：settings.json 里的用户池 ----------
 def test_settings_keep_pool_and_self_invariant():
-    """用户池存在配置目录 settings.json 的 members 里；用户名一定在池子里且是普通用户。"""
+    """用户池 / 偏好存在数据目录 system.db 的 settings 表（旧 settings.json 自动迁入）；
+ 首个普通用户 = 系统管理员；登录用户名一定是池里的普通用户。"""
+    from adapters.system_db import SystemDB
     from adapters.user_settings import UserSettings
 
     def _names(d):
@@ -171,17 +173,21 @@ def test_settings_keep_pool_and_self_invariant():
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, "settings.json")
         us = UserSettings(path)
+        assert us.db_path == os.path.join(td, "system.db")
         # 老配置（没有 members）：读出来池子是空的，程序照常起
         assert us.load()["members"] == [] and us.load()["user_name"] == ""
         us.save(user_name="unpaala", last_attach_dir=r"D:\附件")
         d = us.load()
-        assert d["members"] == [{"name": "unpaala", "kind": "user"}], "用户名自动是池子里的普通用户"
-        assert d["user_name"] == "unpaala" and d["last_attach_dir"] == r"D:\附件"   # 别的字段照旧
-        assert json.load(open(path, encoding="utf-8"))["members"] == [
-            {"name": "unpaala", "kind": "user"}]
+        assert d["members"] == [{"name": "unpaala", "kind": "user"}], "首个普通用户自动进池子"
+        assert d["user_name"] == "unpaala" and d["last_attach_dir"] == r"D:\附件"
+        assert d["system_admin"] == "unpaala", "首个普通用户成为系统管理员"
+        assert SystemDB(us.db_path).settings_all()["members"] == [
+            {"name": "unpaala", "kind": "user"}], "落盘在 system.db"
+        assert not os.path.exists(path), "新库不再写旧 settings.json"
 
         # 存池子：裸字符串 / 没写类型都按普通用户；其它键不丢
-        us.save(members=[{"name": "unpaala", "kind": "user"}, {"name": "Reviewer", "kind": "agent"}, "李四"])
+        us.save(members=[{"name": "unpaala", "kind": "user"},
+                         {"name": "Reviewer", "kind": "agent"}, "李四"])
         d = us.load()
         assert _names(d) == [("unpaala", "user"), ("Reviewer", "agent"), ("李四", "user")]
         assert d["last_attach_dir"] == r"D:\附件"
@@ -189,48 +195,56 @@ def test_settings_keep_pool_and_self_invariant():
         d = us.load()
         assert d["ledger_template"] == "模板 {owner}" and len(d["members"]) == 3
 
-        # 不变量：我的用户名不能从池子里删掉、不能改成 AI Agent；被拒时文件一个字不动
-        before = open(path, encoding="utf-8").read()
-        _expect_error(us.save, members=[{"name": "Reviewer", "kind": "agent"}], needle="不能从用户池里删掉")
+        # 不变量：我的用户名不能从池子里删掉、不能改成 AI Agent；被拒时库里一个字不动
+        before = SystemDB(us.db_path).settings_all()
+        _expect_error(us.save, members=[{"name": "Reviewer", "kind": "agent"}],
+                      needle="不能从用户池里删掉")
         _expect_error(us.save, members=[{"name": "unpaala", "kind": "agent"},
                                         {"name": "Reviewer", "kind": "agent"}], needle="普通用户")
-        assert open(path, encoding="utf-8").read() == before
+        assert SystemDB(us.db_path).settings_all() == before
 
-        # 用户名框 = 切换「我是谁」：池子里是 AI Agent 的名字不能用；新名字自动进池子；
-        # 旧名字留在池子里；清空用户名不动池子
+        # 登录用户名只能是池里的普通用户；非首个普通用户不能直接登录，得先由系统管理员加进池子
         _expect_error(us.save, user_name="Reviewer", needle="普通用户")
+        _expect_error(us.save, user_name="新名字", needle="不在用户池里")
+        us.save(members=[{"name": "unpaala", "kind": "user"},
+                         {"name": "Reviewer", "kind": "agent"},
+                         {"name": "李四", "kind": "user"},
+                         {"name": "新名字", "kind": "user"}])
         us.save(user_name="新名字")
         d = us.load()
-        assert d["user_name"] == "新名字"
-        assert _names(d) == [("unpaala", "user"), ("Reviewer", "agent"), ("李四", "user"),
-                             ("新名字", "user")]
+        assert d["user_name"] == "新名字" and len(d["members"]) == 4
         us.save(user_name="")
         d = us.load()
         assert d["user_name"] == "" and len(d["members"]) == 4
-        # 用户名跟成员名同一口径：不能带逗号
         _expect_error(us.save, user_name="a,b", needle="逗号")
 
-        # 我的用户名改名 = 池子 + 用户名一次写盘（改名后用户名跟着走）
-        us.save(user_name="新名字")
-        us.save(members=[{"name": "老板", "kind": "user"}, {"name": "Reviewer", "kind": "agent"}],
-                user_name="老板")
-        d = us.load()
-        assert d["user_name"] == "老板" and _names(d) == [("老板", "user"), ("Reviewer", "agent")]
+        # 系统管理员保护：不能从池子删、不能改成 AI Agent
+        _expect_error(us.save, members=[{"name": "新名字", "kind": "user"}],
+                      needle="不能从用户池删除")
+        _expect_error(us.save, members=[{"name": "unpaala", "kind": "agent"},
+                                        {"name": "新名字", "kind": "user"}], needle="普通用户")
 
-        # 手改坏的文件：程序照样起得来 —— 坏条目丢掉，用户名却标成 AI Agent 的拉回普通用户
-        with open(path, "w", encoding="utf-8") as f:
+        # 换管理员：显式交接 system_admin（MultiStore.rename_user 也会同步）
+        us.save(members=[{"name": "老板", "kind": "user"}, {"name": "Reviewer", "kind": "agent"}],
+                user_name="老板", system_admin="老板")
+        d = us.load()
+        assert d["user_name"] == "老板" and d["system_admin"] == "老板"
+        assert _names(d) == [("老板", "user"), ("Reviewer", "agent")]
+
+        # 旧 settings.json 里的坏数据：程序照样起得来（坏条目丢掉，用户名标成 AI Agent 的拉回普通用户）
+        td2 = os.path.join(td, "corrupt")
+        os.makedirs(td2)
+        p2 = os.path.join(td2, "settings.json")
+        with open(p2, "w", encoding="utf-8") as f:
             json.dump({"user_name": "me", "members": [{"name": "me", "kind": "agent"},
                                                       {"name": "ok"}, {"name": ""},
                                                       {"nope": 1}, {"name": "x" * 41},
                                                       None, ["x"]]}, f)
-        assert _names(us.load()) == [("me", "user"), ("ok", "user")]
-        # 老配置里带逗号的用户名：原样留着（还能当署名 / 指派），只是不进池子，存别的键也不报错
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"user_name": "a,b", "members": "not a list"}, f)
-        us.save(last_attach_dir="D:\\x")
-        d = us.load()
-        assert d["user_name"] == "a,b" and d["members"] == [] and d["last_attach_dir"] == "D:\\x"
-
+        us2 = UserSettings(p2)
+        d2 = us2.load()
+        assert _names(d2) == [("me", "user"), ("ok", "user")], d2
+        assert d2["system_admin"] == "me"
+        assert not os.path.exists(p2), "迁移后旧 JSON 已删"
 
 # ---------- 3. 多库路由：升级迁移 / 仓库成员 / 池子联动 ----------
 def _close(store) -> None:
@@ -249,7 +263,7 @@ def _names(store, code: str) -> list[str]:
 
 def test_upgrade_merges_repo_members_into_pool():
     """升级：各仓库已有成员按名字去重并进全局用户池（默认普通用户，不猜类型）；
-    没有成员的老仓库补上当前用户；幂等、不碰不在的库文件。"""
+ 没有成员的老仓库补上当前用户；幂等、不碰不在的库文件。"""
     from adapters.multi_store import MultiStore
     from adapters.sqlite_repo import SqliteStore
     from adapters.user_settings import UserSettings
@@ -285,9 +299,11 @@ def test_upgrade_merges_repo_members_into_pool():
         assert users["Reviewer"]["projects"] == ["beta"]
         assert _names(ms, "alpha") == ["unpaala", "Rook", "Scout"], "仓库自己的清单和顺序原样"
         assert _names(ms, "gamma") == ["unpaala"], "没有成员的老仓库补上当前用户"
-        raw = json.load(open(spath, encoding="utf-8"))
+        raw = us.load()
         assert raw["ledger_template"] == "我的模板", "配置里别的键不丢"
         assert [m["name"] for m in raw["members"]] == ["unpaala", "Rook", "Scout", "Reviewer"]
+        assert not os.path.exists(spath), "旧 settings.json 已合并进 system.db"
+        assert users["unpaala"]["system_admin"] is True, "本机原用户名接管系统管理员"
 
         # 老卡片照常可用：升级前指派给谁还是谁
         board = ItemBoard(ms, lambda: "2026-12-01T10:00:00")
@@ -305,12 +321,11 @@ def test_upgrade_merges_repo_members_into_pool():
         assert {m["name"]: m["kind"] for m in ms2.list_members("beta")} == {
             "Scout": "user", "unpaala": "user", "Reviewer": "agent"}, "仓库成员的类型跟着池子"
 
-        # 再启动一次什么都没变：不重写配置文件
-        before, stamp = open(spath, encoding="utf-8").read(), os.path.getmtime(spath)
+        # 再启动一次什么都没变：设置快照一致
+        before = us.load()
         _close(ms2)
         ms3 = MultiStore(ws, settings=us)
-        assert open(spath, encoding="utf-8").read() == before
-        assert os.path.getmtime(spath) == stamp
+        assert us.load() == before
 
         # 库文件不在了（仓库目录被挪走 / 盘没挂上）：跳过它，不报错、也不偷偷建一个空库
         gone = ws.get("gamma")["db"]
@@ -340,7 +355,9 @@ def test_repo_members_come_from_pool_and_last_one_stays():
         _add(ms, "probe", td)
         # 新建仓库默认把「我的用户名」加进成员（普通用户）
         assert ms.list_members("probe") == [{"name": "unpaala", "kind": "user",
-                                             "kind_label": "普通用户", "count": 0}]
+                                             "kind_label": "普通用户", "admin": True,
+                                             "system_admin": True, "role": "system_admin",
+                                             "count": 0}]
         # 不能在仓库里凭空建新名字：名字得先在用户池里
         _expect_error(ms.add_member, "probe", "张三", needle="用户池")
         assert _names(ms, "probe") == ["unpaala"]
@@ -356,6 +373,7 @@ def test_repo_members_come_from_pool_and_last_one_stays():
         assert _names(ms, "probe") == ["unpaala", "张三", "Reviewer"]
 
         # 卡片指派给张三；移除成员只是从下拉清单摘掉，卡片 owner 原文保留
+        assert [m["admin"] for m in ms.list_members("probe")] == [True, False, False]
         board = ItemBoard(ms, lambda: "2026-12-20T10:00:00")
         card = board.create("probe", "指派给张三", owner="张三")
         assert ms.list_members("probe")[1]["count"] == 1
@@ -395,12 +413,15 @@ def test_pool_rename_cascades_to_repos_and_cards():
         ms.add_member("A", "Kass")
         ms.add_member("A", "Reviewer")
         ms.add_member("B", "Scout")
-        # C 的成员里没有 Scout，但卡片指派给了 Scout（手写的临时名字）
+        ms.add_member("C", "Scout")
         board = ItemBoard(ms, lambda: "2026-12-20T11:00:00")
         a1 = board.create("A", "A 里给 Scout", owner="Scout")
         a2 = board.create("A", "A 里给 Kass", owner="Kass")
         b1 = board.create("B", "B 里给 Scout", owner="Scout")
         c1 = board.create("C", "C 里给 Scout", owner="Scout")
+        # C 后来移除了 Scout，旧卡保留原指派（历史 owner）；池里改名仍要级联这张旧卡
+        ms.remove_member("C", "Scout")
+        assert ms.get(c1.id, "C").owner == "Scout"
 
         # 改名：所有仓库的成员 + 指派一起换；成员位置 / 类型不变
         assert ms.rename_user("Scout", "Claude") == {"name": "Claude", "merged": False}
@@ -460,7 +481,7 @@ def test_pool_delete_blocked_while_repo_member():
         card = board.create("probe", "给张三", owner="张三")
         _expect_error(ms.remove_user, "张三", needle="probe")
         _expect_error(ms.remove_user, "张三", needle="1 个仓库")
-        _expect_error(ms.remove_user, "unpaala", needle="不能删除")
+        _expect_error(ms.remove_user, "unpaala", needle="不能从用户池删除")
         _expect_error(ms.remove_user, "不存在", needle="不存在")
         assert [u["name"] for u in ms.list_users()] == ["unpaala", "张三"]
         ms.remove_member("probe", "张三")
@@ -492,7 +513,9 @@ def test_import_project_merges_members_and_adds_me_when_empty():
         pool = {u["name"]: u for u in ms.list_users()}
         assert list(pool) == ["unpaala", "zhangsan", "lisi"]
         assert pool["zhangsan"]["kind"] == "user" and pool["zhangsan"]["projects"] == [p1.code]
-        assert _names(ms, p1.code) == ["zhangsan", "lisi"], "导入库自己的成员清单原样"
+        assert _names(ms, p1.code) == ["zhangsan", "lisi", "unpaala"], "原成员保留，本机原用户接管管理员"
+        admin1 = ms._store(p1.code).get_admin()
+        assert admin1 == "unpaala", admin1
         assert _names(ms, p2.code) == ["unpaala"], "空成员的导入库补上当前用户"
         _close(ms)
 
@@ -510,7 +533,7 @@ def _api(ms):
 
 
 def test_api_pool_and_repo_members():
-    """HTTP：用户池 / 仓库成员按新口径；池子只由用户维护（Agent 被拒）；/api/member/rename 下线。"""
+    """HTTP：用户池 / 仓库成员按新说明；池子只由系统管理员维护；AI / 非管理员 403。"""
     with tempfile.TemporaryDirectory() as td:
         ms, us = _store_in(td)
         api = _api(ms)
@@ -519,9 +542,11 @@ def test_api_pool_and_repo_members():
         st, body = api.handle("/api/users")
         assert st == 200 and _j(body) == [
             {"name": "unpaala", "kind": "user", "kind_label": "普通用户",
-             "self": True, "projects": ["probe"]}], body
+             "self": True, "system_admin": True, "role": "system_admin",
+             "has_password": False,
+             "projects": ["probe"], "admin_projects": ["probe"]}], body
 
-        # 新增用户：默认普通用户，可指定 AI Agent
+        # 新增用户：默认普通用户，可指定 AI Agent（默认身份 = 系统管理员 unpaala）
         st, body = api.post("/api/user", {"name": "Reviewer", "kind": "agent"})
         assert st == 200 and _j(body)["ok"] is True and _j(body)["user"]["kind"] == "agent", body
         st, body = api.post("/api/user", {"name": "张三"})
@@ -529,43 +554,50 @@ def test_api_pool_and_repo_members():
         assert st == 200 and d["user"]["kind"] == "user" and d["user"]["self"] is False, body
         assert [u["name"] for u in _j(api.handle("/api/users")[1])] == ["unpaala", "Reviewer", "张三"]
 
-        # 用户池只由用户维护：Agent 署名一律 400
+        # 用户池只由系统管理员维护：AI Agent / 普通非管理员 / 不在池里 一律 403
         for path, payload in (("/api/user", {"name": "X"}),
                               ("/api/user/rename", {"name": "张三", "new_name": "X"}),
                               ("/api/user/kind", {"name": "张三", "kind": "agent"}),
                               ("/api/user/remove", {"name": "张三"})):
-            for actor in ("agent:owl", "Scout"):
+            for actor, needle in (("Reviewer", "AI Agent"), ("张三", "只有系统管理员"),
+                                  ("agent:owl", "不在用户池")):
                 st, body = api.post(path, dict(payload, actor=actor))
-                assert st == 400 and "AI Agent" in _j(body)["error"], (path, actor, st, body)
+                assert st == 403 and needle in _j(body)["error"], (path, actor, st, body)
         assert [u["name"] for u in _j(api.handle("/api/users")[1])] == ["unpaala", "Reviewer", "张三"]
 
-        # 重名 / 我的用户名不能是 AI Agent / 不能删
+        # 重名 / 登录用户不能是 AI Agent / 系统管理员不能删
         st, body = api.post("/api/user", {"name": "Reviewer"})
         assert st == 400 and "已经在用户池" in _j(body)["error"], body
         st, body = api.post("/api/settings", {"user_name": "Reviewer"})
         assert st == 400 and "普通用户" in _j(body)["error"] and us.load()["user_name"] == "unpaala"
         st, body = api.post("/api/user/remove", {"name": "unpaala"})
-        assert st == 400 and "不能删除" in _j(body)["error"], body
+        assert st == 400 and "不能从用户池删除" in _j(body)["error"], body
         # GET /api/settings 也带着池子（面板用）
         assert [m["name"] for m in _j(api.handle("/api/settings")[1])["members"]] == [
             "unpaala", "Reviewer", "张三"]
 
-        # 仓库成员：只能从池子里加（不能在仓库里凭空建新名字）；/api/members 带类型
+        # 仓库成员：只能从池子里加（不能在仓库里凭空建新名字）；/api/members 带类型 + 管理员标记
         st, body = api.post("/api/member", {"project": "probe", "name": "没这人"})
         assert st == 400 and "用户池" in _j(body)["error"], body
         st, body = api.post("/api/member", {"project": "probe", "name": "Reviewer"})
         d = _j(body)
         assert st == 200 and d["ok"] is True and d["kind"] == "agent", body
         st, body = api.handle("/api/members?project=probe")
-        assert [(m["name"], m["kind"], m["kind_label"]) for m in _j(body)] == [
-            ("unpaala", "user", "普通用户"), ("Reviewer", "agent", "AI Agent")], body
+        assert [(m["name"], m["kind"], m["kind_label"], m["admin"]) for m in _j(body)] == [
+            ("unpaala", "user", "普通用户", True),
+            ("Reviewer", "agent", "AI Agent", False)], body
 
-        # 最后一个成员不能移除
+        # 管理员不能移除自己；普通成员可以移除；非管理员不能增减成员
         st, body = api.post("/api/member/remove", {"project": "probe", "name": "unpaala"})
-        assert st == 200, body
+        assert st == 400 and "管理员不能移除自己" in _j(body)["error"], body
+        st, body = api.post("/api/member/remove",
+                            {"project": "probe", "name": "Reviewer", "actor": "Reviewer"})
+        assert st == 403 and "AI Agent" in _j(body)["error"], body
         st, body = api.post("/api/member/remove", {"project": "probe", "name": "Reviewer"})
-        assert st == 400 and "至少保留一个成员" in _j(body)["error"], body
-        assert [m["name"] for m in _j(api.handle("/api/members?project=probe")[1])] == ["Reviewer"]
+        assert st == 200, body
+        assert [m["name"] for m in _j(api.handle("/api/members?project=probe")[1])] == ["unpaala"]
+        st, body = api.post("/api/member", {"project": "probe", "name": "Reviewer"})
+        assert st == 200, body
 
         # 改名去池子（/api/member/rename 已下线）；改类型 / 合并 / 删除
         st, body = api.post("/api/member/rename", {"project": "probe", "from": "Reviewer", "to": "X"})
@@ -577,15 +609,13 @@ def test_api_pool_and_repo_members():
         st, body = api.post("/api/user/rename", {"name": "Reviewer", "new_name": "Athena"})
         assert st == 200 and _j(body)["name"] == "Athena" and _j(body)["merged"] is False, body
         assert ms.get(card.id, "probe").owner == "Athena"
-        assert [m["name"] for m in _j(api.handle("/api/members?project=probe")[1])] == ["Athena"]
+        assert [m["name"] for m in _j(api.handle("/api/members?project=probe")[1])] == ["unpaala", "Athena"]
         st, body = api.post("/api/user/rename", {"name": "Athena", "new_name": "张三"})
         assert st == 200 and _j(body)["merged"] is True, body
         assert ms.get(card.id, "probe").owner == "张三"
-        # 还是仓库成员 → 不能删；把「我」加回仓库后先从仓库移除 张三，再从池子删
+        # 还是仓库成员 → 不能删；先从仓库移除 张三，再从池子删
         st, body = api.post("/api/user/remove", {"name": "张三"})
         assert st == 400 and "probe" in _j(body)["error"], body
-        st, body = api.post("/api/member", {"project": "probe", "name": "unpaala"})
-        assert st == 200, body
         st, body = api.post("/api/member/remove", {"project": "probe", "name": "张三"})
         assert st == 200, body
         st, body = api.post("/api/user/remove", {"name": "张三"})
@@ -593,97 +623,147 @@ def test_api_pool_and_repo_members():
         assert [u["name"] for u in _j(api.handle("/api/users")[1])] == ["unpaala"]
         _close(ms)
 
-
 def test_api_user_repo_membership_management():
-    """台账 #84 跟进：软件设置里右键「管理所在仓库…」= 列出全部仓库 + 该用户是否成员，勾选增 / 减。
-
-    走已有接口：/api/users 的 projects、/api/projects、/api/members、/api/member、/api/member/remove；
-    移除会让某仓库空成员时后端照样拒（带仓库名 + 至少保留一个成员）；既有改名 / 我的用户名规则不变。
-    """
+    """ +：所在仓库管理、管理员不能移除自己 / 退出、可原子移交管理员；
+ 普通成员可自行退出；最后一位管理员始终保留。"""
     with tempfile.TemporaryDirectory() as td:
         ms, us = _store_in(td)
         api = _api(ms)
         for code in ("p1", "p2", "p3"):
             _add(ms, code, td)
         ms.add_user("Reviewer", "agent")
+        ms.add_user("普通乙")
 
         def users():
             return {u["name"]: u for u in _j(api.handle("/api/users")[1])}
 
-        # 弹窗数据源：全部仓库 + 每个用户所在仓库（新建仓库默认带当前用户）
         names = [p["name"] for p in _j(api.handle("/api/projects")[1])]
         assert names == ["p1", "p2", "p3"], names
         assert users()["Reviewer"]["projects"] == []
         assert users()["unpaala"]["projects"] == ["p1", "p2", "p3"]
+        assert users()["unpaala"]["admin_projects"] == ["p1", "p2", "p3"]
 
-        # 加进 p1 / p2；p2 先移除 unpaala（p2 还有 Reviewer，可以），再移除 Reviewer → 最后一人被拦
+        # 加进 p1 / p2；管理员不能把自己从仓库移除，但可以移除普通成员
         for code in ("p1", "p2"):
             st, body = api.post("/api/member", {"project": code, "name": "Reviewer"})
             assert st == 200, body
-        assert [m["name"] for m in _j(api.handle("/api/members?project=p2")[1])] == ["unpaala", "Reviewer"]
+        assert [(m["name"], m["admin"]) for m in _j(api.handle("/api/members?project=p2")[1])] == [
+            ("unpaala", True), ("Reviewer", False)]
         st, body = api.post("/api/member/remove", {"project": "p2", "name": "unpaala"})
-        assert st == 200, body
+        assert st == 400 and "管理员不能移除自己" in _j(body)["error"], (st, body)
         st, body = api.post("/api/member/remove", {"project": "p2", "name": "Reviewer"})
-        err = _j(body)["error"]
-        assert st == 400 and "仓库「p2」" in err and "至少保留一个成员" in err, (st, body)
-        assert [m["name"] for m in _j(api.handle("/api/members?project=p2")[1])] == ["Reviewer"]
-        assert users()["Reviewer"]["projects"] == ["p1", "p2"]
-        # 从 p1 移除（p1 还有 unpaala）→ 生效；所在仓库只剩 p2
-        st, body = api.post("/api/member/remove", {"project": "p1", "name": "Reviewer"})
         assert st == 200, body
-        assert users()["Reviewer"]["projects"] == ["p2"], users()["Reviewer"]
-        # 没移除的 p3 仍可正常加；我的用户名不能是 AI Agent / 不能删（既有规则不被破坏）
+        assert [m["name"] for m in _j(api.handle("/api/members?project=p2")[1])] == ["unpaala"]
+        assert users()["Reviewer"]["projects"] == ["p1"]
+
+        # 普通成员可自行退出（Reviewer 先加回 p2，再自己 leave）
+        st, body = api.post("/api/member", {"project": "p2", "name": "Reviewer"})
+        assert st == 200, body
+        st, body = api.post("/api/member/leave", {"project": "p2", "actor": "Reviewer"})
+        assert st == 200 and _j(body)["name"] == "Reviewer", body
+        assert [m["name"] for m in _j(api.handle("/api/members?project=p2")[1])] == ["unpaala"]
+        assert users()["Reviewer"]["projects"] == ["p1"]
+
+        # AI 不能任管理员；普通乙加入 p3 后原子移交
         st, body = api.post("/api/member", {"project": "p3", "name": "Reviewer"})
         assert st == 200, body
-        assert users()["Reviewer"]["projects"] == ["p2", "p3"]
-        assert users()["unpaala"]["self"] is True and users()["unpaala"]["projects"] == ["p1", "p3"]
+        st, body = api.post("/api/member", {"project": "p3", "name": "普通乙"})
+        assert st == 200, body
+        st, body = api.post("/api/member/transfer_admin", {"project": "p3", "name": "Reviewer"})
+        assert st == 400 and "AI Agent" in _j(body)["error"], (st, body)
+        st, body = api.post("/api/member/transfer_admin", {"project": "p3", "name": "普通乙"})
+        d = _j(body)
+        assert st == 200 and d["previous"] == "unpaala" and d["admin"] == "普通乙", body
+        assert users()["普通乙"]["admin_projects"] == ["p3"]
+        assert users()["unpaala"]["admin_projects"] == ["p1", "p2"]
+        # 移交给普通乙后：原管理员降为成员、可自行退出；新管理员移交前不能退出
+        st, body = api.post("/api/member/leave", {"project": "p3", "actor": "普通乙"})
+        assert st == 400 and "移交" in _j(body)["error"], (st, body)
+        st, body = api.post("/api/member/leave", {"project": "p3", "actor": "unpaala"})
+        assert st == 200, body
+        assert users()["unpaala"]["projects"] == ["p1", "p2"]
+        # unpaala 是系统管理员，退出成员后仍可查看 / 管理 p3（但成员表与管理员不变）
+        st, body = api.handle("/api/members?project=p3")
+        assert st == 200, (st, body)
+        st, body = api.handle("/api/members?project=p3", headers={"X-BT-Actor": "普通乙"})
+        assert [(m["name"], m["admin"]) for m in _j(body)] == [
+            ("Reviewer", False), ("普通乙", True)], body
+
+        # 我的用户名不能是 AI Agent / 系统管理员不能删（既有规则不被破坏）
         st, body = api.post("/api/settings", {"user_name": "Reviewer"})
         assert st == 400 and "普通用户" in _j(body)["error"] and us.load()["user_name"] == "unpaala"
         st, body = api.post("/api/user/remove", {"name": "unpaala"})
-        assert st == 400 and "不能删除" in _j(body)["error"], body
+        assert st == 400 and "不能从用户池删除" in _j(body)["error"], body
         # 池内改名：所在仓库跟着换名
         st, body = api.post("/api/user/rename", {"name": "Reviewer", "new_name": "雅典娜"})
         assert st == 200 and _j(body)["name"] == "雅典娜", body
-        assert users()["雅典娜"]["projects"] == ["p2", "p3"]
-        assert [m["name"] for m in _j(api.handle("/api/members?project=p2")[1])] == ["雅典娜"]
+        # 系统管理员可见全部仓库：映射包含 p3；成员 / 管理员归属仍按各自成员表与 meta.admin
+        assert users()["雅典娜"]["projects"] == ["p1", "p3"]
+        assert users()["普通乙"]["admin_projects"] == ["p3"]
+        assert [m["name"] for m in _j(api.handle("/api/members?project=p2")[1])] == ["unpaala"]
         _close(ms)
 
-
 def test_api_and_cli_project_creation_needs_current_user():
-    """新建仓库默认把当前用户加进成员；没设「我的用户名」时显式新建仓库被拒（一个仓库至少要有一个用户）。"""
+    """HTTP 需登录（首个普通用户 = 系统管理员）才能新建仓库；创建人任管理员 + 成员。
+ CLI 需要登录用户名（设置里记住的用户名）或 --as 池内成员。"""
+    old_repo_root = os.environ.get("BT_REPOSITORY_ROOT")
     with tempfile.TemporaryDirectory() as td:
+        os.environ["BT_REPOSITORY_ROOT"] = os.path.join(td, "repos")
         ms, us = _store_in(td, user_name="")
         api = _api(ms)
         st, body = api.post("/api/project", {"name": "没主的仓库"})
-        assert st == 400 and "用户名" in _j(body)["error"], body
+        assert st == 401 and "登录" in _j(body)["error"], (st, body)
         assert ms.ws_row("没主的仓库") is None
-        us.save(user_name="老板")
-        st, body = api.post("/api/project", {"name": "有主的仓库"})
+        st, body = api.handle("/api/projects")
+        assert st == 401, (st, body)
+        # 登录页选首个普通用户 → 自动进池子并成为系统管理员
+        st, body, _ct, hdr = api.post("/api/auth/login", {"name": "老板"})
+        d = _j(body)
+        assert st == 200 and d["user"] == "老板" and d["is_system_admin"] is True, body
+        cookie = hdr["Set-Cookie"].split(";")[0]
+        st, body = api.post("/api/project", {"name": "有主的仓库"}, headers={"Cookie": cookie})
         assert st == 200, body
-        assert [m["name"] for m in ms.list_members("有主的仓库")] == ["老板"]
+        mem = ms.list_members("有主的仓库")
+        assert [(m["name"], m["admin"]) for m in mem] == [("老板", True)], mem
+        # 只给仓库名时建在默认父目录 REPOSITORY 下，文件夹名 = 仓库名
+        j = _j(body)
+        assert j["db"] == os.path.join(os.environ["BT_REPOSITORY_ROOT"], "有主的仓库", "issues.db"), j
+        assert os.path.isfile(j["db"])
+        # 登录页不能再凭空建第二个普通用户（只能由系统管理员加进池子）
+        st, body = api.post("/api/auth/login", {"name": "陌生人"})
+        assert st == 400 and "不在用户池" in _j(body)["error"], (st, body)
         _close(ms)
+        if old_repo_root is None:
+            os.environ.pop("BT_REPOSITORY_ROOT", None)
+        else:
+            os.environ["BT_REPOSITORY_ROOT"] = old_repo_root
 
-    td = tempfile.mkdtemp(prefix="bt84_")
+    td = tempfile.mkdtemp(prefix="bt_user_")
     old_env = os.environ.get("BT_DATA_DIR")
     os.environ["BT_DATA_DIR"] = td
+    os.environ["BT_REPOSITORY_ROOT"] = os.path.join(td, "repos")
     try:
         from adapters.user_settings import UserSettings
         rc, out, err = _cli(["project", "add", "p0"])
-        assert rc != 0 and "用户名" in err, (rc, out, err)
+        assert rc != 0 and "登录" in err, (rc, out, err)
         UserSettings(os.path.join(td, "settings.json")).save(user_name="unpaala")
         rc, out, err = _cli(["project", "add", "p1"])
-        assert rc == 0 and "默认成员：unpaala" in out, (rc, out, err)
+        assert rc == 0 and "默认成员：unpaala（管理员）" in out, (rc, out, err)
         rc, out, err = _cli(["--json", "member", "ls", "-p", "p1"])
         rows = json.loads(out)
-        assert [(m["name"], m["kind"]) for m in rows] == [("unpaala", "user")], rows
+        assert [(m["name"], m["kind"], m["admin"]) for m in rows] == [
+            ("unpaala", "user", True)], rows
     finally:
         if old_env is None:
             os.environ.pop("BT_DATA_DIR", None)
         else:
             os.environ["BT_DATA_DIR"] = old_env
+        if old_repo_root is None:
+            os.environ.pop("BT_REPOSITORY_ROOT", None)
+        else:
+            os.environ["BT_REPOSITORY_ROOT"] = old_repo_root
         import shutil
         shutil.rmtree(td, ignore_errors=True)
-
 
 def _cli(argv):
     import contextlib
@@ -696,77 +776,117 @@ def _cli(argv):
 
 
 def test_cli_user_pool_and_member_commands():
-    """CLI：bt user ls/add/rm/rename/kind（仅用户）+ bt member add/rm 按新口径。"""
-    td = tempfile.mkdtemp(prefix="bt84_")
+    """CLI：bt user ls/add/rm/rename/kind；bt member add/rm/leave/transfer 按新权限说明。"""
+    td = tempfile.mkdtemp(prefix="bt89_")
     old_env = os.environ.get("BT_DATA_DIR")
+    old_repo_root = os.environ.get("BT_REPOSITORY_ROOT")
     os.environ["BT_DATA_DIR"] = td
+    os.environ["BT_REPOSITORY_ROOT"] = os.path.join(td, "repos")
     try:
         from adapters.user_settings import UserSettings
         UserSettings(os.path.join(td, "settings.json")).save(user_name="unpaala")
         rc, out, err = _cli(["project", "add", "probe"])
         assert rc == 0, (out, err)
-
-        # 池子只由用户维护
-        for argv in (["--as", "agent:owl", "user", "add", "X"],
-                     ["--as", "Scout", "user", "add", "X"],
-                     ["--as", "agent:owl", "user", "kind", "unpaala", "agent"],
-                     ["--as", "agent:owl", "user", "rm", "unpaala"],
-                     ["--as", "agent:owl", "user", "rename", "unpaala", "--to", "X"]):
-            rc, out, err = _cli(argv)
-            assert rc != 0 and "AI Agent" in err, (argv, rc, out, err)
-
         rc, out, err = _cli(["user", "add", "Reviewer", "--agent"])
         assert rc == 0, err
         rc, out, err = _cli(["user", "add", "张三"])
         assert rc == 0, err
+
+        # 池子只由系统管理员维护：AI Agent / 普通非管理员 / 不在池里 都拒
+        for argv, needle in (
+            (["--as", "Reviewer", "user", "add", "X"], "AI Agent"),
+            (["--as", "张三", "user", "add", "X"], "只有系统管理员"),
+            (["--as", "agent:owl", "user", "add", "X"], "不在用户池"),
+            (["--as", "Reviewer", "user", "kind", "unpaala", "agent"], "AI Agent"),
+            (["--as", "Reviewer", "user", "rm", "unpaala"], "AI Agent"),
+            (["--as", "Reviewer", "user", "rename", "unpaala", "--to", "X"], "AI Agent"),
+        ):
+            rc, out, err = _cli(argv)
+            assert rc != 0 and needle in err, (argv, rc, out, err)
+
         rc, out, err = _cli(["user", "add", "Reviewer"])
         assert rc != 0 and "已经在用户池" in err, (rc, err)
         rc, out, err = _cli(["--json", "user", "ls"])
         users = json.loads(out)
-        assert [(u["name"], u["kind"], u["self"]) for u in users] == [
-            ("unpaala", "user", True), ("Reviewer", "agent", False), ("张三", "user", False)], users
+        assert [(u["name"], u["kind"], u["self"], u["system_admin"]) for u in users] == [
+            ("unpaala", "user", True, True), ("Reviewer", "agent", False, False),
+            ("张三", "user", False, False)], users
         rc, out, err = _cli(["user", "ls"])
-        assert "AI Agent" in out and "普通用户" in out and "我" in out, out
+        assert "AI Agent" in out and "普通用户" in out and "我" in out and "系统管理员" in out, out
 
-        # 仓库成员：只能加池子里的；ls 带类型
+        # 仓库成员：只能加池子里的；ls 带类型 + 管理员标记
         rc, out, err = _cli(["member", "add", "没这人", "-p", "probe"])
         assert rc != 0 and "用户池" in err, (rc, err)
         rc, out, err = _cli(["member", "add", "Reviewer", "-p", "probe"])
         assert rc == 0, err
         rc, out, err = _cli(["--json", "member", "ls", "-p", "probe"])
         rows = json.loads(out)
-        assert [(m["name"], m["kind"]) for m in rows] == [("unpaala", "user"), ("Reviewer", "agent")], rows
+        assert [(m["name"], m["kind"], m["admin"]) for m in rows] == [
+            ("unpaala", "user", True), ("Reviewer", "agent", False)], rows
         rc, out, err = _cli(["member", "ls", "-p", "probe"])
-        assert "AI Agent" in out, out
+        assert "AI Agent" in out and "管理员" in out, out
 
-        # 改类型 / 改名 / 删除
+        # 普通成员可自行退出；管理员不能移除自己；非管理员不能管理成员
+        rc, out, err = _cli(["--as", "Reviewer", "member", leave_args := "leave", "-p", "probe"]) \
+            if False else _cli(["--as", "Reviewer", "member", "leave", "-p", "probe"])
+        assert rc == 0 and "已退出仓库" in out, (rc, out, err)
+        rc, out, err = _cli(["member", "rm", "unpaala", "-p", "probe"])
+        assert rc != 0 and "管理员不能移除自己" in err, (rc, err)
+        rc, out, err = _cli(["--as", "Reviewer", "member", "add", "张三", "-p", "probe"])
+        assert rc != 0 and "不是仓库" in err, (rc, out, err)   # 已退出：连访问都被拒
+        rc, out, err = _cli(["member", "add", "Reviewer", "-p", "probe"])
+        assert rc == 0, err
+
+        # 移交给张三（本库普通用户成员）：原管理员降为成员并可退出；AI 不能接任 / 不能管成员
+        rc, out, err = _cli(["--as", "Reviewer", "member", "add", "张三", "-p", "probe"])
+        assert rc != 0 and "AI Agent" in err, (rc, out, err)
+        rc, out, err = _cli(["member", "add", "张三", "-p", "probe"])
+        assert rc == 0, err
+        rc, out, err = _cli(["member", "transfer", "Reviewer", "-p", "probe"])
+        assert rc != 0 and "AI Agent" in err, (rc, out, err)
+        rc, out, err = _cli(["member", "transfer", "张三", "-p", "probe"])
+        assert rc == 0 and "unpaala → 张三" in out, (rc, out, err)
+        rc, out, err = _cli(["--as", "unpaala", "member", "leave", "-p", "probe"])
+        assert rc == 0, (rc, out, err)
+        # 系统管理员退出成员后仍可查看 / 管理该仓库，成员与管理员不变
+        rc, out, err = _cli(["--json", "member", "ls", "-p", "probe"])
+        assert rc == 0, (rc, out, err)
+        rows = json.loads(out)
+        assert [(m["name"], m["admin"]) for m in rows] == [
+            ("Reviewer", False), ("张三", True)], rows
+        rc, out, err = _cli(["--as", "张三", "--json", "member", "ls", "-p", "probe"])
+        rows = json.loads(out)
+        assert [(m["name"], m["admin"]) for m in rows] == [
+            ("Reviewer", False), ("张三", True)], rows
+
+        # 改类型 / 改名 / 删除：仓库管理员 / 系统管理员都不能从池子删；历史 owner 保留
         rc, out, err = _cli(["user", "kind", "Reviewer", "user"])
         assert rc == 0 and "普通用户" in out, (rc, out, err)
         rc, out, err = _cli(["user", "rename", "Reviewer", "--to", "Athena"])
         assert rc == 0 and "Athena" in out, (rc, out, err)
-        rc, out, err = _cli(["--json", "member", "ls", "-p", "probe"])
-        assert [m["name"] for m in json.loads(out)] == ["unpaala", "Athena"]
+        rc, out, err = _cli(["--as", "张三", "--json", "member", "ls", "-p", "probe"])
+        assert [m["name"] for m in json.loads(out)] == ["Athena", "张三"]
         rc, out, err = _cli(["user", "rm", "unpaala"])
-        assert rc != 0 and "不能删除" in err, (rc, err)
+        assert rc != 0 and "系统管理员" in err, (rc, err)
+        rc, out, err = _cli(["user", "rm", "张三"])
+        assert rc != 0 and "仓库管理员" in err, (rc, err)
         rc, out, err = _cli(["user", "rm", "Athena"])
         assert rc != 0 and "probe" in err, (rc, err)
-        rc, out, err = _cli(["member", "rm", "unpaala", "-p", "probe"])
-        assert rc == 0, err                       # 两个里移除一个：可以
-        rc, out, err = _cli(["member", "rm", "Athena", "-p", "probe"])
-        assert rc != 0 and "至少保留一个成员" in err, (rc, err)
-        rc, out, err = _cli(["member", "add", "unpaala", "-p", "probe"])
+        rc, out, err = _cli(["user", "add", "临时"])
         assert rc == 0, err
-        rc, out, err = _cli(["member", "rm", "Athena", "-p", "probe"])
-        assert rc == 0, err
-        rc, out, err = _cli(["user", "rm", "Athena"])
+        rc, out, err = _cli(["user", "rm", "临时"])
         assert rc == 0, err
         rc, out, err = _cli(["--json", "user", "ls"])
-        assert [u["name"] for u in json.loads(out)] == ["unpaala", "张三"]
+        assert [u["name"] for u in json.loads(out)] == ["unpaala", "Athena", "张三"]
     finally:
         if old_env is None:
             os.environ.pop("BT_DATA_DIR", None)
         else:
             os.environ["BT_DATA_DIR"] = old_env
+        if old_repo_root is None:
+            os.environ.pop("BT_REPOSITORY_ROOT", None)
+        else:
+            os.environ["BT_REPOSITORY_ROOT"] = old_repo_root
         import shutil
         shutil.rmtree(td, ignore_errors=True)
 

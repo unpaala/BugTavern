@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""台账 #86 续：AGENTS.md 三语注入 + 切语言同步（只改可确认的自动生成内容）。
+"""AGENTS.md 三语注入 + 切语言同步（只改可确认的自动生成内容）。
 
 全用临时目录里的合成仓库；不访问真实用户项目。
 直接跑：python tests/test_ledger_i18n_sync.py

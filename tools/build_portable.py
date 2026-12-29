@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
-"""BugTavern 便携版（Windows x64 onedir ZIP）可重复构建脚本（台账 #86）。
+"""BugTavern 便携版（Windows x64 onedir ZIP）可重复构建脚本。
 
 用法（在任意目录）：
-    python tools/build_portable.py
-    python tools/build_portable.py --python C:\\Python311\\python.exe --out D:\\build\\bt
-    python tools/build_portable.py --source <导出的公开源码目录> --out <构建目录>
+ python tools/build_portable.py
+ python tools/build_portable.py --python C:\\Python311\\python.exe --out D:\\build\\bt
+ python tools/build_portable.py --source <导出的公开源码目录> --out <构建目录>
 
 做什么：
-  1. 在 --out 下建（或复用）一个 Python 3.11 构建 venv，按 requirements-build.txt 钉版安装
-     （其中 -r requirements-desktop.txt 是便携包内置的桌面依赖）；
-  2. 用 PyInstaller onedir + windowed 打出一个顶层只有 BugTavern.exe 的目录；
-  3. 在顶层放入 GUIDE.md、AGENT_API.md、LICENSE、THIRD_PARTY_NOTICES.md 与 licenses/
-     （第三方许可证原文 + pystray 源码 + 额外运行时许可文本）；
-  4. 打成 `<out>/release/BugTavern-<version>-win-x64-portable-<commit>.zip`（ZIP 顶层只有
-     BugTavern/ 一个文件夹），写 .sha256 和 .build.json（耗时 / 大小 / 版本 / 文件数）。
+ 1. 在 --out 下建（或复用）一个 Python 3.11 构建 venv，按 requirements-build.txt 钉版安装
+ （其中 -r requirements-desktop.txt 是便携包内置的桌面依赖）；
+ 2. 用 PyInstaller onedir + windowed 打出一个顶层只有 BugTavern.exe 的目录；
+ 3. 在顶层放入 GUIDE.md、AGENT_API.md、LICENSE、THIRD_PARTY_NOTICES.md 与 licenses/
+ （第三方许可证原文 + pystray 源码 + 额外运行时许可文本）；
+ 4. 打成 `<out>/release/BugTavern-<version>-win-x64-portable-<commit>.zip`（ZIP 顶层只有
+ BugTavern/ 一个文件夹），写 .sha256 和 .build.json（耗时 / 大小 / 版本 / 文件数）。
 构建产物默认都在 temp/build-portable/（已被 .gitignore 忽略，不进仓库）。
 """
 from __future__ import annotations

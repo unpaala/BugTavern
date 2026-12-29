@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""台账 #79 / #86 续：「给成员的 Agent 提示词」要写全身份 + 卡片纪律，且随界面语言三语。
+"""给成员的 Agent 提示词要写全身份 + 卡片纪律，且随界面语言三语。
 
 memberAgentPrompt 是 adapters/ui/app.js 里的纯函数（没有 DOM / state 依赖）：
 从源码里抠出函数体，交给 node 执行（装真三语键表），实测仓库模式 / 全局模式 / 三语结果。
@@ -23,7 +23,7 @@ CJK = re.compile(r"[一-鿿]")
 
 def _run_prompt(*cases):
     """cases: (name, code, globalUse, userName) 或 (locale, name, code, globalUse, userName)。
-    返回 [text, ...]；没装 node 返回 None。"""
+ 返回 [text, ...]；没装 node 返回 None。"""
     src = open(APP_JS, encoding="utf-8").read()
     m = re.search(r"function memberAgentPrompt\([^)]*\)\s*\{.*?\n\}\n", src, re.S)
     assert m, "app.js 里找不到 memberAgentPrompt 函数"
@@ -73,7 +73,7 @@ def test_member_prompt_repo_mode_lists_card_discipline():
     # 交活：改动 + 验证 + 提交 hash；UI / 显示类附截图或实测
     assert "comment 写清改了什么 + 怎么验证的（实测输出）+ 提交 hash" in repo
     assert "UI / 显示类改动附截图或实测数据" in repo
-    # 交回用户：用户名取设置里的 user_name；等验收 in_progress / 遇阻 blocked + 继续下一张
+    # 交回用户：用户名取设置里的 user_name；等 in_progress / 遇阻 blocked + 继续下一张
     assert "汇报对象是 unpaala" in repo
     assert "--owner unpaala" in repo
     assert "等验收 / 等确认保持 in_progress" in repo
@@ -113,7 +113,7 @@ def test_member_prompt_global_mode_and_owner_fallback():
     assert "等验收 / 等确认保持 in_progress" in glob
     assert "转 blocked 并用 --owner unpaala 交回用户" in glob
     assert "不关闭也不停下等待，继续做下一张自己名下可做的卡" in glob
-    # 设置里没保存用户名 → 按现有口径用「用户的名字」占位
+    # 设置里没保存用户名 → 按现有说明用「用户的名字」占位
     assert "汇报对象是 用户的名字" in fallback
     assert "--owner 用户的名字" in fallback
     assert "unpaala" not in fallback
@@ -124,7 +124,7 @@ def test_member_prompt_global_mode_and_owner_fallback():
 
 
 def test_member_prompt_trilingual():
-    """台账 #86 续：英文 / 繁体完整覆盖动态文案、规则与说明；命令标志与状态码保留。"""
+    """英文 / 繁体完整覆盖动态文案、规则与说明；命令标志与状态码保留。"""
     cases = [
         ("en", "Owl", "demo", False, "unpaala"),
         ("en", "Owl", "demo", True, ""),
@@ -199,7 +199,7 @@ def test_member_prompt_trilingual():
 
 
 def test_member_prompt_quotes_values_with_spaces():
-    """2026-12-23 复核：项目名 / 助手名 / 汇报对象含空格时命令参数加双引号，展示文本保持原样。"""
+    """项目名 / 助手名 / 汇报对象含空格时命令参数加双引号，展示文本保持原样。"""
     got = _run_prompt(
         ("zh-CN", "Agent Owl", "Bakery Row", False, "Big Boss"),
         ("zh-TW", "Agent Owl", "Bakery Row", False, "Big Boss"),

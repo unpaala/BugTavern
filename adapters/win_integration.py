@@ -1,18 +1,17 @@
 # -*- coding: utf-8 -*-
 """☆外部：Windows 桌面集成（当前用户登录自动启动 + 当前用户桌面快捷方式）。
 
-台账 #86 续（2026-12-23 用户定）：
-  · 只在受信桌面壳（adapters/gui.py 的 JS 桥）里调用，只接受固定动作 / 布尔开关，
-    不接受页面传入的命令或路径；HTTP API 不暴露。
-  · 自动启动：HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run 的 `BugTavern` 值，
-    按当前运行形态（源码 / 便携）生成带正确引号的启动命令；写后读回真实状态；
-    关闭只删除由本软件管理的那一项（值名是 BugTavern 且命令是 BugTavern 自身）。
-  · 桌面快捷方式：用 Windows Shell 的 IShellLinkW + IPersistFile 创建真实 .lnk；
-    先只读检查系统已知文件夹里的「当前用户桌面」（跟随重定向）与「公共桌面」，已有就不动；
-    缺失才在当前用户桌面创建 `BugTavern.lnk`，用临时文件 + 非覆盖改名避免撞车，并读回校验。
-  · 测试替身（只由测试 harness 设环境变量，界面 / HTTP 无法触达）：BT_TEST_RUN_SUBKEY、
-    BT_TEST_DESKTOP_DIR、BT_TEST_PUBLIC_DESKTOP_DIR —— 把注册表子键 / 两个桌面指到隔离位置，
-    不碰用户真实启动项与真实桌面。
+ · 只在受信桌面壳（adapters/gui.py 的 JS 桥）里调用，只接受固定动作 / 布尔开关，
+ 不接受页面传入的命令或路径；HTTP API 不暴露。
+ · 自动启动：HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run 的 `BugTavern` 值，
+ 按当前运行形态（源码 / 便携）生成带正确引号的启动命令；写后读回真实状态；
+ 关闭只删除由本软件管理的那一项（值名是 BugTavern 且命令是 BugTavern 自身）。
+ · 桌面快捷方式：用 Windows Shell 的 IShellLinkW + IPersistFile 创建真实 .lnk；
+ 先只读检查系统已知文件夹里的「当前用户桌面」（跟随重定向）与「公共桌面」，已有就不动；
+ 缺失才在当前用户桌面创建 `BugTavern.lnk`，用临时文件 + 非覆盖改名避免撞车，并读回校验。
+ · 测试替身（只由测试 harness 设环境变量，界面 / HTTP 无法触达）：BT_TEST_RUN_SUBKEY、
+ BT_TEST_DESKTOP_DIR、BT_TEST_PUBLIC_DESKTOP_DIR —— 把注册表子键 / 两个桌面指到隔离位置，
+ 不碰用户真实启动项与真实桌面。
 """
 from __future__ import annotations
 
@@ -46,7 +45,7 @@ _IID_IPERSISTFILE = "{0000010b-0000-0000-C000-000000000046}"
 def launch_spec(frozen=None, install_root=None, resource_root=None, executable=None) -> dict:
     """当前运行的启动规格：目标、参数、工作目录、图标、命令行（注册表 / 快捷方式共用）。
 
-    可传参数用于测试受控替身路径（纯计算，不写盘）。
+ 可传参数用于测试受控替身路径（纯计算，不写盘）。
     """
     is_frozen = runtime.is_frozen() if frozen is None else bool(frozen)
     root = os.path.abspath(install_root or runtime.install_root())
@@ -97,9 +96,9 @@ def _quote_tokens(cmd: str) -> list[str]:
 def _is_managed_command(cmd, spec: dict | None = None, recorded: str | None = None) -> bool:
     """启动项是否由本软件管理：只认精确命令，不做 basename / 参数猜测。
 
-    · 与当前 launch_spec 的命令行逐字相同 → 本软件当前项；
-    · 与开启时记下的归属证据（recorded）逐字相同 → 本软件登记过的旧项（用于移动目录后的 stale）；
-    · 其它任何命令（包括同名 exe 带额外参数、任意 python main.py ui）都不是本软件。
+ · 与当前 launch_spec 的命令行逐字相同 → 本软件当前项；
+ · 与开启时记下的归属证据（recorded）逐字相同 → 本软件登记过的旧项（用于移动目录后的 stale）；
+ · 其它任何命令（包括同名 exe 带额外参数、任意 python main.py ui）都不是本软件。
     """
     if not cmd or not isinstance(cmd, str):
         return False
@@ -364,8 +363,8 @@ def desktop_dirs():
 def _shortcut_matches_spec(got: dict, spec: dict | None) -> bool:
     """只认完整精确匹配：目标 / 参数 / 工作目录 / 图标（含序号）都要与当前启动规格一致。
 
-    不能只看 exe 名字或 python main.py ui —— 其它目录的同名程序、带额外参数的调用
-    都不是本软件创建的快捷方式。
+ 不能只看 exe 名字或 python main.py ui —— 其它目录的同名程序、带额外参数的调用
+ 都不是本软件创建的快捷方式。
     """
     if not spec:
         return False

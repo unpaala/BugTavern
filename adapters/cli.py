@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """☆外部：命令行。人跟 AI Agent 共用同一个入口。
 
-给 agent 的用法（2026-12-01 用户 4a，细节见 `AGENT_API.md`）：
-  bt --json feed --since 2026-12-01T00:00     # 读增量事件流
-  bt --json show 12                           # 读一条（含时间线 + 附件）
-  bt comment 12 "改好了" --image shot.png      # 写一条更新（可带图/附件）
-  bt --as Scout comment 12 "..."              # 记名，时间线上看得出来谁写的
+给 agent 的用法：
+ bt --json feed --since 2026-12-01T00:00 # 读增量事件流
+ bt --json show 12 # 读一条（含时间线 + 附件）
+ bt comment 12 "改好了" --image shot.png # 写一条更新（可带图/附件）
+ bt --as Scout comment 12 "..." # 记名，时间线上看得出来谁写的
 编号写法：`12` / `#12` / `BT-12` 等价（bash 里 `#` 是注释符，所以直接写 12 最省事）。
 """
 from __future__ import annotations
@@ -17,7 +17,9 @@ import os
 import sys
 import unicodedata
 
+from adapters import auth as auth_mod
 from adapters import clock, runtime
+from adapters import data_dir as data_dir_mod
 from adapters.sqlite_repo import data_dir
 from core import __version__
 from core.items import DEFAULT_KIND, LABELS, STATUSES
@@ -25,12 +27,62 @@ from adapters import read_state as rs
 from core.items.model import norm_item_id
 from core.items.use_case import ItemBoard
 from core.projects import catalog as catalog_rules
+from core.projects import members as member_rules
+from core.projects import permissions as perm_rules
 from core.projects.use_case import ProjectBook
 from core.reports.use_case import Reporter
 
-# purge 的备份根目录：跟着数据目录走（%LOCALAPPDATA%\BugTavern\_purge_backup），
+# purge 的备份根目录：跟着数据目录走（默认 %LOCALAPPDATA%\BugTavern\BugTavern_System\_purge_backup），
 # 不写死盘符 —— 换台电脑/换用户名照样能用（见体检【可移植性】判据）。
-BACKUP_ROOT = os.path.join(data_dir(), "_purge_backup")
+# 改成函数，数据目录自定义 / 恢复后取当前生效位置。
+def _backup_root() -> str:
+    return os.path.join(data_dir(), "_purge_backup")
+
+
+# 不在模块导入时调用 _backup_root/ensure_data_dir——导入期建目录在数据目录路径
+# 失效时会连 `main.py --help` 都起不来；真正 purge 时再按当前数据目录现算。
+_ACTOR = {"value": None}
+_AUTH = {"verified": False}
+
+
+def _read_secret(prompt: str) -> str:
+    """交互读取密码（TTY 用 getpass；非 TTY 从 stdin 读一行）。绝不从命令行参数 / 环境变量取密码。"""
+    if sys.stdin is None:
+        return ""
+    try:
+        if sys.stdin.isatty():
+            import getpass
+            return getpass.getpass(prompt)
+    except Exception:                          # noqa: BLE001
+        pass
+    try:
+        line = sys.stdin.readline()
+    except Exception:                          # noqa: BLE001
+        return ""
+    return str(line or "").rstrip("\r\n")
+
+
+def _cli_authenticate(actor: str) -> bool:
+    """CLI 身份校验。受保护账户必须输入密码验证；AI / 无密码用户照旧。"""
+    from adapters.user_settings import UserSettings
+    us = UserSettings()
+    prefs = us.load()
+    me = str(prefs.get("user_name") or "")
+    pool = member_rules.normalize_pool(prefs.get("members"), me)
+    if member_rules.find_user(pool, actor) is None:
+        raise perm_rules.AccessDenied(
+            "「%s」不在用户池里（请先登录 / 用用户池里的成员名）" % actor)
+    if perm_rules.is_agent(pool, actor):
+        return False
+    rec = us.password_get(actor)
+    if not rec:
+        return False
+    pw = _read_secret("输入「%s」的登录密码：" % actor)
+    if not pw or not auth_mod.verify_password(pw, rec):
+        raise perm_rules.LoginRequired(
+            "「%s」已设置登录密码，需要密码验证（未通过）" % actor)
+    _AUTH["verified"] = True
+    return True
 
 
 # ---------- 显示宽度（中文占两格） ----------
@@ -71,15 +123,37 @@ def out_json(obj) -> None:
 def _ctx():
     from adapters.multi_store import MultiStore
     store = MultiStore()
+    actor = _ACTOR.get("value")
+    if actor is None:
+        actor = _resolve_actor(None)
+    if actor:
+        store.set_actor(actor)
+        pool, _me, _admin = store._pool_and_admin()
+        if perm_rules.actor_kind(pool, actor) is None:
+            raise perm_rules.AccessDenied("「%s」不在用户池里（请先登录 / 用用户池里的成员名）" % actor)
     return store, ItemBoard(store, clock.now), ProjectBook(store, clock.now)
 
 
+def _resolve_actor(a) -> str:
+    """CLI 身份：--as / BT_ACTOR → 本机记住的登录用户（user_name）。"""
+    explicit = (getattr(a, "as_", "") or os.environ.get("BT_ACTOR") or "").strip()
+    if explicit:
+        return explicit
+    from adapters.user_settings import UserSettings
+    # 旧 JSON / system.db 损坏要让调用方明确看到损坏原因，
+    # 不能吞成空身份而误报「请先登录」（--as 显式身份走同一套后续打开校验）。
+    return str(UserSettings().load().get("user_name") or "").strip()
+
+
 def _actor(a) -> str:
-    return (getattr(a, "as_", "") or os.environ.get("BT_ACTOR") or "user").strip() or "user"
+    got = _resolve_actor(a)
+    if not got:
+        raise perm_rules.LoginRequired("请先选择用户名登录（设置里的用户名，或 --as 成员名）")
+    return got
 
 
 def _ledger_template() -> str:
-    """设置里保存的 AGENTS.md 注入模板（#20）；空 = 内置默认。"""
+    """设置里保存的 AGENTS.md 注入模板；空 = 内置默认。"""
     from adapters.user_settings import UserSettings
     try:
         return UserSettings().load().get("ledger_template") or ""
@@ -88,7 +162,7 @@ def _ledger_template() -> str:
 
 
 def _ledger_owner() -> str:
-    """注入模板里的汇报对象：设置里保存的用户名（#40）；空 = 模板用「用户的名字」占位。"""
+    """注入模板里的汇报对象：设置里保存的用户名；空 = 模板用「用户的名字」占位。"""
     from adapters.user_settings import UserSettings
     try:
         return UserSettings().load().get("user_name") or ""
@@ -97,7 +171,7 @@ def _ledger_owner() -> str:
 
 
 def _ledger_locale() -> str:
-    """台账 #86 续：注入块按设置里的界面语言渲染（CLI 自己的提示仍是中文）。"""
+    """注入块按设置里的界面语言渲染（CLI 自己的提示仍是中文）。"""
     from adapters.user_settings import UserSettings
     try:
         return UserSettings().load().get("locale") or "zh-CN"
@@ -105,20 +179,10 @@ def _ledger_locale() -> str:
         return "zh-CN"
 
 
-def _guard_user(a, what: str = "卡片类型") -> bool:
-    """台账 #75：类型 / 标签目录的修改只允许用户身份；Agent 一律拦住。"""
-    actor = _actor(a)
-    if catalog_rules.is_agent_actor(actor, _ledger_owner()):
-        print("✗ AI Agent 不能修改%s（只能由用户在界面 / 用户身份下维护；当前操作人：%s）"
-              % (what, actor), file=sys.stderr)
-        return False
-    return True
-
-
-def _guard_agent_tags(a) -> bool:
-    """台账 #75：Agent 只在新建卡片时选 / 建标签，不改已有卡片的标签。"""
-    actor = _actor(a)
-    if catalog_rules.is_agent_actor(actor, _ledger_owner()):
+def _guard_agent_tags(store, actor: str) -> bool:
+    """Agent 只在新建卡片时选 / 建标签，不改已有卡片的标签（看用户池里的类型）。"""
+    pool, _me, _admin = store._pool_and_admin()
+    if perm_rules.is_agent(pool, actor):
         print("✗ AI Agent 不能修改已有卡片的标签（只在新建卡片时选择或创建标签）",
               file=sys.stderr)
         return False
@@ -149,6 +213,9 @@ def _fmt_size(n: int) -> str:
 def cmd_add(a) -> int:
     store, board, pb = _ctx()
     project = _default_project(pb, a)
+    existing = store.ws_row(project)
+    if existing:
+        store._require_member(existing["code"], _actor(a))
     p = pb.ensure(project)
     kind = (a.kind or DEFAULT_KIND).strip()
     names = [t["name"] for t in store.list_types(p.code)]
@@ -160,12 +227,18 @@ def cmd_add(a) -> int:
     actor = _actor(a)
     owner = (a.owner or "").strip()
     if not owner and not spark:
-        # 台账 #77（2026-12-15 用户定）：非 Spark 卡片必须有指派对象 —— 没给 --owner 就默认
-        # 当前用户（设置里的用户名）；没设用户名就用操作人；都没有交给 core 报错
-        owner = _ledger_owner() or (actor if actor and actor != "user" else "")
+        # 非 Spark 卡片必须有指派对象 —— 没给 --owner 就默认当前用户。
+        # 默认对象不是本仓成员（例如非成员系统管理员）时回退到仓库管理员 / 首个成员。
+        preferred = _ledger_owner() or actor
+        if hasattr(store, "default_owner"):
+            owner = store.default_owner(p.code, preferred=preferred, actor=actor)
+        else:
+            owner = preferred
+    # 指派对象必须是本仓库成员；先校验再建新标签，拒绝时不留下部分写入
+    owner = board.check_new_owner(p.code, owner, spark=spark)
     tags = tuple(a.tag or ())
     if tags and not spark:
-        # 台账 #75：建卡时用到还没建档的新标签，必须带描述一起建档（--tag-desc 名字=描述）
+        # 建卡时用到还没建档的新标签，必须带描述一起建档（--tag-desc 名字=描述）
         descs = {}
         for pair in (getattr(a, "tag_desc", None) or ()):
             if "=" not in pair:
@@ -190,15 +263,31 @@ def cmd_ls(a) -> int:
     names = store.project_names()
     items = board.board(project=a.project, kind=a.kind, statuses=a.status, owner=a.owner,
                         text=a.q, tag=a.tag, include_closed=a.all, limit=a.limit)
+    public = [store.public_item_dict(i) if hasattr(store, "public_item_dict")
+              else i.to_dict() for i in items]
     if a.json:
-        out_json([dict(i.to_dict(), project_name=names.get(i.project, i.project)) for i in items])
+        out_json([dict(d, project_name=names.get(i.project, i.project))
+                  for i, d in zip(items, public)])
         return 0
     if not items:
         print("（没有匹配的条目）")
         return 0
-    rows = [[i.id, i.priority or "—", LABELS.get(i.status, i.status),
-             i.kind, names.get(i.project, i.project), i.owner or "—", cut(i.title, 46)]
-            for i in items]
+    rows = []
+    for d in public:
+        if d.get("moved_to_project"):
+            title = ("【已转至 %s%s】" % (d["moved_to_project"], d["moved_to_id"])) + d["title"]
+        elif d.get("moved_out") and d.get("moved_out_visible") is False:
+            title = "【已转出，目标仓库当前不可见】" + d["title"]
+        elif d.get("moved_from_project"):
+            title = ("【来自 %s%s】" % (d["moved_from_project"], d["moved_from_id"])) + d["title"]
+        elif d.get("moved_in") and d.get("moved_in_visible") is False:
+            title = "【来自原仓库，来源仓库当前不可见】" + d["title"]
+        else:
+            title = d["title"]
+        rows.append([d["id"], d.get("priority") or "—",
+                     LABELS.get(d.get("status"), d.get("status")),
+                     d.get("kind"), names.get(d.get("project"), d.get("project")),
+                     d.get("owner") or "—", cut(title, 46)])
     print(table(rows, ["编号", "优先级", "状态", "类型", "项目", "指派给", "标题"],
                 [6, 6, 8, 4, 12, 8, 46]))
     print("\n共 %d 条" % len(items))
@@ -211,45 +300,75 @@ def cmd_show(a) -> int:
     item, events = board.show(iid, project=a.project or None)
     atts = store.list_attachments(iid, project=item.project)
     pname = store.project_names().get(item.project, item.project)
+    d = store.public_item_dict(item) if hasattr(store, "public_item_dict") else item.to_dict()
+    evs = (store.attach_reference_metadata(item, d, events)
+           if hasattr(store, "attach_reference_metadata")
+           else [e.to_dict() for e in events])
     if a.json:
-        d = item.to_dict()
         d["project_name"] = pname
-        d["events"] = [e.to_dict() for e in events]
+        d["events"] = evs
         d["attachments"] = store.list_attachments(iid, project=item.project)
+        if hasattr(store, "transfer_info"):
+            d["transfer"] = store.transfer_info(item, project=item.project)
         out_json(d)
         return 0
-    print("%s  %s" % (item.id, item.title))
+    print("%s  %s" % (d["id"], d["title"]))
     print("项目 %s · %s · %s · 优先级 %s · 指派给 %s"
-          % (pname, item.kind, LABELS.get(item.status, item.status),
-             item.priority or "未定", item.owner or "未指派"))
-    desc = item.description
+          % (pname, d.get("kind"), LABELS.get(d.get("status"), d.get("status")),
+             d.get("priority") or "未定", d.get("owner") or "未指派"))
+    if d.get("moved_to_project"):
+        print("已正式转移到：%s%s（%s，%s）—— 源卡只读历史，旧号与旧附件链接永久保留"
+              % (d["moved_to_project"], d["moved_to_id"], d.get("moved_at") or "—",
+                 d.get("moved_by") or "—"))
+    elif d.get("moved_out"):
+        print("已正式转出（目标仓库当前不可见）—— 源卡只读历史，旧号与旧附件链接永久保留")
+    if d.get("moved_from_project"):
+        print("来自：%s%s（%s，%s）—— 原历史中的相对 #编号 仍按来源仓库解析"
+              % (d["moved_from_project"], d["moved_from_id"], d.get("moved_at") or "—",
+                 d.get("moved_by") or "—"))
+    elif d.get("moved_in"):
+        print("来自其他仓库（来源仓库当前不可见）—— 原描述 / 旧评论中的相对 #编号来自来源仓库")
+    desc = d.get("description") or ""
     if not desc:                                  # 极端情况：旧库还没跑迁移
         desc = "\n\n".join("%s：\n%s" % (k, v) for k, v in
-                           (("环境", item.env), ("复现", item.repro),
-                            ("期望", item.expected), ("实际", item.actual)) if v.strip())
+                           (("环境", d.get("env")), ("复现", d.get("repro")),
+                            ("期望", d.get("expected")), ("实际", d.get("actual")))
+                           if str(v or "").strip())
     if desc:
         print("描述：\n" + "\n".join("  " + ln for ln in desc.splitlines()))
-    for label, val in (("截止", item.due), ("标签", " ".join(item.tags)),
-                       ("链接", " ".join(item.links))):
+    for label, val in (("截止", d.get("due")), ("标签", " ".join(d.get("tags") or [])),
+                       ("链接", " ".join(d.get("links") or []))):
         if val:
             print("%s：%s" % (label, val))
     print("\n时间线：")
-    for e in events:
-        body = e.payload.get("text") or e.payload.get("note") or ""
-        if e.kind == "status":
-            body = "%s → %s" % (LABELS.get(e.payload.get("from"), e.payload.get("from")),
-                                LABELS.get(e.payload.get("to"), e.payload.get("to")))
-            if e.payload.get("note"):
-                body += "：" + e.payload["note"]
-        elif e.kind == "changed":
-            body = "、".join("%s=%s" % (k, v) for k, v in e.payload.items())
-        elif e.kind == "created":
+    for e in evs:
+        payload = e.get("payload") or {}
+        body = payload.get("text") or payload.get("note") or ""
+        if e.get("kind") == "status":
+            body = "%s → %s" % (LABELS.get(payload.get("from"), payload.get("from")),
+                                LABELS.get(payload.get("to"), payload.get("to")))
+            if payload.get("note"):
+                body += "：" + payload["note"]
+        elif e.get("kind") == "changed":
+            body = "、".join("%s=%s" % (k, v) for k, v in payload.items())
+        elif e.get("kind") == "created":
             body = "建立"
-        files = e.payload.get("attachments") or []
-        print("  %s  [%s] %s %s" % (e.at, e.actor, e.kind, body))
+        elif e.get("kind") == "transfer":
+            if payload.get("hidden"):
+                body = ("已正式转出（目标仓库当前不可见）"
+                        if payload.get("direction") == "out"
+                        else "来自其他仓库（来源仓库当前不可见）")
+            elif payload.get("direction") == "out":
+                body = "已正式转移至 %s%s" % (payload.get("to_project") or "",
+                                         payload.get("to_id") or "")
+            else:
+                body = "来自 %s%s" % (payload.get("from_project") or "",
+                                    payload.get("from_id") or "")
+        files = payload.get("attachments") or []
+        print("  %s  [%s] %s %s" % (e.get("at"), e.get("actor"), e.get("kind"), body))
         for f in files:
             print("      📎 %s（%s）" % (f.get("name"), _fmt_size(f.get("size") or 0)))
-    if not events:
+    if not evs:
         print("  （没有事件）")
     if atts:
         print("\n附件 %d 个：" % len(atts))
@@ -269,7 +388,7 @@ def cmd_set(a) -> int:
         k, v = pair.split("=", 1)
         k = k.strip()
         if k in ("tag", "tags"):
-            if not _guard_agent_tags(a):
+            if not _guard_agent_tags(store, _actor(a)):
                 return 2
             changes["tags"] = tuple(x for x in v.replace(",", " ").split() if x)
         elif k in ("link", "links"):
@@ -347,7 +466,7 @@ def cmd_comment(a) -> int:
     if a.kind is not None:
         changes["kind"] = a.kind
     if a.tag is not None:
-        if not _guard_agent_tags(a):
+        if not _guard_agent_tags(store, _actor(a)):
             return 2
         changes["tags"] = tuple(a.tag)
     if "kind" in changes:
@@ -362,6 +481,9 @@ def cmd_comment(a) -> int:
         print("更新要有文字、附件或字段改动：bt comment 12 \"改了啥\" --image shot.png",
               file=sys.stderr)
         return 2
+    if "owner" in changes:
+        # 先校验新指派给（含非法清空），再落附件，拒绝时避免部分写入
+        board.check_owner_change(iid, project=project, owner=changes["owner"])
     actor = _actor(a)
     ts = clock.now()
     metas = (store.add_attachments(iid, files, actor=actor, at=ts, project=project)
@@ -380,6 +502,26 @@ def cmd_comment(a) -> int:
     return 0
 
 
+def cmd_transfer(a) -> int:
+    """跨仓库正式转移卡片：源卡保留旧号 / 历史只读，目标领新号并复制历史与附件。"""
+    store, board, pb = _ctx()
+    target = (getattr(a, "target", "") or getattr(a, "to", "") or "").strip()
+    if not target:
+        print("用法：bt transfer <编号> -p <源仓库> --to <目标仓库> [--json]", file=sys.stderr)
+        return 2
+    iid = norm_item_id(a.id)
+    actor = _actor(a)
+    res = store.transfer_item(iid, target, project=a.project or None, actor=actor)
+    if a.json:
+        out_json(res)
+        return 0
+    prefix = "（重试幂等：已转移）" if res.get("already_moved") else ""
+    print("已正式转移%s：%s%s → %s%s（源卡保留旧号与只读历史；目标卡已复制历史、评论、附件）"
+          % (prefix, res["source_project"], res["source_id"],
+             res["target_project"], res["target_id"]))
+    return 0
+
+
 def cmd_close(a) -> int:
     store, board, pb = _ctx()
     board.move(norm_item_id(a.id), a.status, actor=_actor(a), note=a.note or "关闭",
@@ -389,7 +531,7 @@ def cmd_close(a) -> int:
 
 
 def cmd_read(a) -> int:
-    """把某张卡标记为「已读」（台账 #36）。--as 谁，标记就记在谁名下。"""
+    """把某张卡标记为「已读」。--as 谁，标记就记在谁名下。"""
     store, board, pb = _ctx()
     iid = norm_item_id(a.id)
     item, _evs = board.show(iid, project=a.project or None)
@@ -403,7 +545,7 @@ def cmd_read(a) -> int:
 
 
 def cmd_unread(a) -> int:
-    """列出自己名下的未读更新（台账 #36）：晚于自己读点、且非自己写的；closed 不算。"""
+    """列出自己名下的未读更新：晚于自己读点、且非自己写的；closed 不算。"""
     store, board, pb = _ctx()
     me = _actor(a)
     project = a.project or None
@@ -432,10 +574,10 @@ def cmd_unread(a) -> int:
 
 
 def cmd_inbox(a) -> int:
-    """清遗留前先看这里：列出「最后一条事件不是自己写的」的未闭卡片（台账 #33）。
+    """清遗留前先看这里：列出「最后一条事件不是自己写的」的未闭卡片。
 
-    为什么要有这个命令：清遗留时只看 description / 状态，会**漏掉用户新写的 comment**
-    （卡片里没有「有新回复」标记）。inbox 把「等自己回」的卡片挑出来，一眼可见。
+ 为什么要有这个命令：清遗留时只看 description / 状态，会**漏掉用户新写的 comment**
+ （卡片里没有「有新回复」标记）。inbox 把「等自己回」的卡片挑出来，一眼可见。
     """
     store, board, pb = _ctx()
     me = _actor(a)
@@ -492,6 +634,10 @@ def cmd_feed(a) -> int:
         body = e["payload"].get("text") or ""
         if e["kind"] == "status":
             body = "%s → %s" % (e["payload"].get("from"), e["payload"].get("to"))
+        elif e["kind"] == "transfer" and e["payload"].get("hidden"):
+            body = ("已正式转出（目标仓库当前不可见）"
+                    if e["payload"].get("direction") == "out"
+                    else "来自其他仓库（来源仓库当前不可见）")
         atts = e["payload"].get("attachments") or []
         print("%s  %-10s [%s] %s  %s %s" % (e["at"], e["item"], e["actor"], e["kind"],
                                             e["project_name"], cut(body, 60)))
@@ -522,7 +668,14 @@ def cmd_report(a) -> int:
     rep = Reporter(board.repo).week(start, end, project=a.project,
                                     as_of=min(end, clock.today()))
     if a.json:
-        out_json(rep.to_dict())
+        out = rep.to_dict()
+        if hasattr(store, "public_item_dict"):
+            for key, rows in (("new", rep.new), ("closed", rep.closed),
+                              ("reopened", rep.reopened),
+                              ("open", rep.open_items),
+                              ("blocked", rep.blocked), ("overdue", rep.overdue)):
+                out[key] = [store.public_item_dict(i) for i in rows]
+        out_json(out)
         return 0
     md = rep.to_markdown()
     if a.out:
@@ -556,9 +709,9 @@ def cmd_reattribute(a) -> int:
 def _archive(paths, dest_root) -> list:
     """把路径**移到归档目录**（不是删）。
 
-    为什么不用回收站：`SHFileOperationW` 在控制台进程里会卡住（实测：purge 直接挂死到超时），
-    而且要弹 COM 消息泵。移动同样是可逆的，还更快、更稳。
-    真想把归档也清掉，那是用户自己的事 —— 程序只负责「不丢数据」。
+ 为什么不用回收站：`SHFileOperationW` 在控制台进程里会卡住（实测：purge 直接挂死到超时），
+ 而且要弹 COM 消息泵。移动同样是可逆的，还更快、更稳。
+ 真想把归档也清掉，那是用户自己的事 —— 程序只负责「不丢数据」。
     """
     import shutil
     os.makedirs(dest_root, exist_ok=True)
@@ -587,16 +740,18 @@ def cmd_project(a) -> int:
         if not a.name:
             print("给个名字：bt project add \"雾隐谷 试炼场\" --alias wy", file=sys.stderr)
             return 2
-        owner = _ledger_owner()
-        if not owner:
-            # 台账 #84：新建仓库默认把当前用户加进成员（一个仓库至少有一个用户）→ 没设用户名不能建
-            print("✗ 还没设「我的用户名」：先在 设置 → 个人信息 里填好再新建仓库"
-                  "（新仓库默认把当前用户加进成员，一个仓库至少要有一个用户）", file=sys.stderr)
-            return 2
+        owner = _actor(a)
+        # 创建人任管理员 + 成员（普通用户；AI 由 MultiStore 拒绝）
         db = (a.db or "").strip() or None
-        p = pb.add(a.name, alias=a.alias, repo_path=a.repo, db_path=db)
+        parent = (getattr(a, "parent", "") or "").strip() or None
+        if db and parent:
+            print("✗ --db（旧式显式库路径）和 --parent（父目录，文件夹名 = 仓库名）不能同时给",
+                  file=sys.stderr)
+            return 2
+        p = pb.add(a.name, alias=a.alias, repo_path=a.repo, db_path=db,
+                   parent=(parent or ("" if not db else None)))
         if getattr(a, "agents", ""):
-            # 2026-12-06 #15：建项目时顺手链接 AGENTS.md 并注入迭代说明
+            # 建项目时顺手链接 AGENTS.md 并注入迭代说明
             store.link_agents(p.code, repo=a.repo, agents_md=a.agents,
                               template=_ledger_template(), owner=owner,
                               locale=_ledger_locale())
@@ -604,16 +759,17 @@ def cmd_project(a) -> int:
         if a.json:
             out_json(dict(p.to_dict(), db=row.get("db", ""),
                           repo=row.get("repo", ""), agents_md=row.get("agents_md", ""),
+                          admin=owner,
                           members=[m["name"] for m in store.list_members(p.code)]))
         else:
             print("项目已建：%s%s" % (p.name, ("（别名 %s）" % p.alias) if p.alias else ""))
             print("库文件：%s" % (row.get("db") or "—"))
-            print("默认成员：%s" % owner)
+            print("默认成员：%s（管理员）" % owner)
             if row.get("agents_md"):
                 print("已注入 AGENTS.md：%s" % row["agents_md"])
         return 0
     if a.action in ("link", "unlink"):
-        # 2026-12-06 #15：链接 / 解除链接项目仓库的 AGENTS.md
+        # 链接 / 解除链接项目仓库的 AGENTS.md
         if not a.name:
             print("给个项目：bt project link \"项目\" --repo \"D:/仓库\" [--agents ...]", file=sys.stderr)
             return 2
@@ -662,7 +818,7 @@ def cmd_project(a) -> int:
             print("库文件没动：%s" % row["db"])
         return 0
     if a.action == "purge":
-        # 物理删除是**用户决定的事**：必须显式 --yes-i-know，且先备份、再送回收站。
+        # 物理删除是**的事**：必须显式 --yes-i-know，且先备份、再送回收站。
         if not a.name:
             print("给个项目：bt project purge \"项目名或别名\" --yes-i-know", file=sys.stderr)
             return 2
@@ -674,14 +830,16 @@ def cmd_project(a) -> int:
             print("✗ 这会删掉库文件与附件，不可撤销（回收站除外）。确认就加 --yes-i-know",
                   file=sys.stderr)
             return 2
+        store._require_admin(row["code"], _actor(a))       # 先验权限再备份
         db = row.get("db") or ""
         base = os.path.dirname(db) if os.path.isfile(db) else ""
         stamp = clock.now().replace(":", "").replace("-", "")[:15]
-        bdir = os.path.join(BACKUP_ROOT, "purge-%s" % stamp)
+        bdir = os.path.join(_backup_root(), "purge-%s" % stamp)
         os.makedirs(bdir, exist_ok=True)
         snap = os.path.join(bdir, (os.path.basename(base) or row["code"]) + ".issues.db")
         try:
             import sqlite3
+            data_dir_mod.guard_open_credential(db)
             s = sqlite3.connect(db)
             d = sqlite3.connect(snap)
             s.backup(d)          # 一致性快照（不是 copy 文件，避免写到一半）
@@ -702,13 +860,15 @@ def cmd_project(a) -> int:
         print("（归档是可逆的：把目录移回原处再 bt project add 就回来了）")
         print("项目已从清单移除：%s（%s）" % (row["name"], row["code"]))
         return 0
-    ws_rows = store.ws.load()
+    ws_rows = store.visible_project_rows()
     rows = [[r["name"], r["code"], r["alias"] or "—", r.get("repo") or r["db"],
              "是" if r.get("agents_md") else "—"] for r in ws_rows]
     if a.json:
         out_json([{"code": r["code"], "name": r["name"], "alias": r["alias"],
                    "db": r["db"], "repo": r.get("repo", ""),
-                   "agents_md": r.get("agents_md", "")} for r in ws_rows])
+                   "agents_md": r.get("agents_md", ""),
+                   "role": (store.repo_role_for(r["code"]) if hasattr(store, "repo_role_for")
+                            else "")} for r in ws_rows])
         return 0
     print(table(rows, ["名字", "标识", "别名", "仓库 / 库", "AGENTS"], [24, 20, 8, 44, 6]) if rows
           else "（还没有项目；bt project add \"项目名\"）")
@@ -737,22 +897,18 @@ def cmd_tag(a) -> int:
             print("给个标签名和一句描述：bt tag add \"导出\" \"负责导出功能\" -p 项目",
                   file=sys.stderr)
             return 2
-        # 台账 #75：Agent 可以建标签（必须带描述），优先复用已有
+        # Agent 可以建标签（必须带描述），优先复用已有
         name = store.add_tag(project, a.name, desc_in)
         print("标签已建：%s" % name)
         return 0
-    if a.action == "desc":                      # 台账 #75：改标签的简短描述（仅用户）
-        if not _guard_user(a, "标签描述"):
-            return 2
+    if a.action == "desc":                      # 改标签的简短描述（仓库管理员）
         if not a.name:
             print("用法：bt tag desc \"导出\" \"新描述\" -p 项目", file=sys.stderr)
             return 2
         desc = store.set_tag_description(project, a.name, desc_in)
         print("标签描述已改：%s — %s" % (a.name, desc or "（空）"))
         return 0
-    if a.action == "rename":                    # 2026-12-05 #14：标签改名，条目同步；台账 #76：重名 = 合并
-        if not _guard_user(a, "标签清单（只能创建标签，不能改已有标签）"):
-            return 2
+    if a.action == "rename":                    # 标签改名； 重名 = 合并（仓库管理员）
         if not a.name or not getattr(a, "to", ""):
             print("用法：bt tag rename \"旧名\" --to \"新名\" -p 项目", file=sys.stderr)
             return 2
@@ -764,8 +920,6 @@ def cmd_tag(a) -> int:
         else:
             print("标签已改名：%s → %s（条目上的标签同步替换）" % (a.name, new))
         return 0
-    if not _guard_user(a, "标签清单（只能创建标签，不能删已有标签）"):
-        return 2
     if not a.name:
         print("给个标签名：bt tag rm \"导出\" -p 项目", file=sys.stderr)
         return 2
@@ -789,9 +943,7 @@ def cmd_type(a) -> int:
               if rows else "（还没有卡片类型）")
         return 0
     if a.action == "add":
-        # 台账 #75：卡片类型只能由用户创建，且必须写一句描述
-        if not _guard_user(a, "卡片类型"):
-            return 2
+        # 卡片类型只能由仓库管理员创建，且必须写一句描述
         if not a.name:
             print("给个类型名和一句描述：bt type add \"Feature\" \"新增的功能 / 特性\" -p 项目",
                   file=sys.stderr)
@@ -799,18 +951,14 @@ def cmd_type(a) -> int:
         name = store.add_type(project, a.name, desc_in)
         print("卡片类型已建：%s" % name)
         return 0
-    if a.action == "desc":                      # 台账 #75：改类型描述（仅用户）
-        if not _guard_user(a, "卡片类型"):
-            return 2
+    if a.action == "desc":                      # 改类型描述（仓库管理员）
         if not a.name:
             print("用法：bt type desc \"Feature\" \"新描述\" -p 项目", file=sys.stderr)
             return 2
         desc = store.set_type_description(project, a.name, desc_in)
         print("卡片类型描述已改：%s — %s" % (a.name, desc or "（空）"))
         return 0
-    if a.action == "apply":                     # 台账 #75：应用卡片类型模板（仅用户）
-        if not _guard_user(a, "卡片类型"):
-            return 2
+    if a.action == "apply":                     # 应用卡片类型模板（仓库管理员）
         from adapters.user_settings import UserSettings
         custom = UserSettings().load().get("type_templates") or []
         tpl_name = (a.name or "").strip() or catalog_rules.DEFAULT_TEMPLATE_NAME
@@ -826,9 +974,7 @@ def cmd_type(a) -> int:
             skip = "、".join(res["skipped"]) or "（无）"
             print("已应用模板「%s」：新增 %s；同名跳过 %s" % (tpl["name"], add, skip))
         return 0
-    if a.action == "rename":                    # 2026-12-05 #14：类型改名，条目同步；台账 #76：重名 = 合并
-        if not _guard_user(a, "卡片类型"):
-            return 2
+    if a.action == "rename":                    # 类型改名； 重名 = 合并（仓库管理员）
         if not a.name or not getattr(a, "to", ""):
             print("用法：bt type rename \"旧名\" --to \"新名\" -p 项目", file=sys.stderr)
             return 2
@@ -840,8 +986,6 @@ def cmd_type(a) -> int:
         else:
             print("卡片类型已改名：%s → %s（条目的 kind 同步替换）" % (a.name, new))
         return 0
-    if not _guard_user(a, "卡片类型"):
-        return 2
     if not a.name:
         print("给个类型名：bt type rm \"Feature\" -p 项目", file=sys.stderr)
         return 2
@@ -858,13 +1002,13 @@ def cmd_user(a) -> int:
         if a.json:
             out_json(rows)
             return 0
-        print(table([["我" if u["self"] else "", u["name"], u["kind_label"],
-                     "、".join(u["projects"]) or "—"] for u in rows],
-                    ["", "用户", "类型", "所在仓库"], [4, 24, 10, 32])
+        print(table([["我" if u["self"] else "", "系统管理员" if u.get("system_admin") else "",
+                     u["name"], u["kind_label"], "、".join(u["projects"]) or "—"]
+                    for u in rows],
+                   ["", "", "用户", "类型", "所在仓库"], [4, 10, 24, 10, 32])
               if rows else "（用户池是空的）")
         return 0
-    if not _guard_user(a, "用户池"):
-        return 2
+    # 写操作：系统管理员校验在 MultiStore（_require_pool_manager）
     if a.action == "add":
         if not a.name:
             print("给个用户名：bt user add \"Reviewer\" [--agent]（默认普通用户）", file=sys.stderr)
@@ -904,7 +1048,7 @@ def cmd_user(a) -> int:
     return 0
 
 
-# ---------- 仓库成员（指派给的可选项；只能从用户池里加 / 减）----------
+# ---------- 仓库成员----------
 def cmd_member(a) -> int:
     store, board, pb = _ctx()
     project = _default_project(pb, a)
@@ -913,8 +1057,9 @@ def cmd_member(a) -> int:
         if a.json:
             out_json(rows)
             return 0
-        print(table([[m["name"], m["kind_label"], str(m["count"])] for m in rows],
-                    ["仓库成员", "类型", "在用"], [24, 10, 6]) if rows else "（这个仓库还没有成员）")
+        print(table([[m["name"] + ("（管理员）" if m.get("admin") else ""),
+                      m["kind_label"], str(m["count"])] for m in rows],
+                    ["仓库成员", "类型", "在用"], [26, 10, 6]) if rows else "（这个仓库还没有成员）")
         return 0
     if a.action == "add":
         if not a.name:
@@ -924,11 +1069,128 @@ def cmd_member(a) -> int:
         name = store.add_member(project, a.name, at=clock.now())
         print("仓库成员已加：%s" % name)
         return 0
+    if a.action == "leave":
+        res = store.leave_member(project, _ACTOR.get("value"))
+        print("已退出仓库：%s（%s）" % (res["project"], res["name"]))
+        return 0
+    if a.action == "transfer":
+        if not a.name:
+            print("给个新管理员：bt member transfer \"新管理员\" -p 项目（必须是本库普通用户成员）",
+                  file=sys.stderr)
+            return 2
+        res = store.transfer_admin(project, a.name)
+        print("管理员已移交：%s → %s（原管理员 %s 降为普通成员）"
+              % (res["previous"], res["admin"], res["previous"]))
+        return 0
     if not a.name:
         print("给个成员名：bt member rm \"Reviewer\" -p 项目", file=sys.stderr)
         return 2
     store.remove_member(project, a.name)
     print("仓库成员已移除：%s（已指派给这个人的卡片保留原名）" % a.name)
+    return 0
+
+
+# ---------- 可选登录密码----------
+def cmd_password(a) -> int:
+    store, _board, _pb = _ctx()
+    actor = _actor(a)
+    us = store.settings
+    pool = member_rules.normalize_pool(us.load().get("members"),
+                                       str(us.load().get("user_name") or ""))
+    if not perm_rules.is_regular(pool, actor):
+        print("✗ 可选登录密码只属于普通用户（当前身份：%s）" % actor, file=sys.stderr)
+        return 2
+    has = us.has_password(actor)
+    action = a.action
+    if action == "set":
+        if has:
+            print("✗ 「%s」已经设置密码；更改密码请用 bt password change（需验证原密码）" % actor,
+                  file=sys.stderr)
+            return 2
+        new = _read_secret("输入新密码：")
+        try:
+            pw = perm_rules.clean_password(new)
+        except ValueError as e:
+            print("✗ %s" % e, file=sys.stderr)
+            return 2
+        us.password_set(actor, auth_mod.hash_password(pw), clock.now())
+        us.revoke_sessions(actor)
+        store.log_admin_admin("password.set", target=actor, actor=actor)
+        print("已为「%s」设置登录密码（只保存加盐慢哈希派生记录）" % actor)
+        return 0
+    if action == "change":
+        if not has:
+            print("✗ 「%s」还没设置密码；先用 bt password set 设置" % actor, file=sys.stderr)
+            return 2
+        if not _AUTH.get("verified"):
+            old = _read_secret("输入原密码：")
+            if not old or not auth_mod.verify_password(old, us.password_get(actor)):
+                print("✗ 原密码不正确", file=sys.stderr)
+                return 2
+        new = _read_secret("输入新密码：")
+        try:
+            pw = perm_rules.clean_password(new)
+        except ValueError as e:
+            print("✗ %s" % e, file=sys.stderr)
+            return 2
+        us.password_set(actor, auth_mod.hash_password(pw), clock.now())
+        us.revoke_sessions(actor)
+        store.log_admin_admin("password.change", target=actor, actor=actor)
+        print("已更改「%s」的登录密码（旧会话已失效）" % actor)
+        return 0
+    # cancel
+    if not has:
+        print("✗ 「%s」还没设置密码" % actor, file=sys.stderr)
+        return 2
+    if not _AUTH.get("verified"):
+        old = _read_secret("输入原密码：")
+        if not old or not auth_mod.verify_password(old, us.password_get(actor)):
+            print("✗ 原密码不正确", file=sys.stderr)
+            return 2
+    us.password_delete(actor)
+    us.revoke_sessions(actor)
+    store.log_admin_admin("password.cancel", target=actor, actor=actor)
+    print("已取消「%s」的登录密码（之后可凭用户名登录）" % actor)
+    return 0
+
+
+# ---------- 系统管理员移交----------
+def cmd_sysadmin(a) -> int:
+    store, _board, _pb = _ctx()
+    if a.action == "transfer":
+        if not a.name:
+            print("给个新系统管理员名字：bt sysadmin transfer \"新管理员\"", file=sys.stderr)
+            return 2
+        res = store.transfer_system_admin(a.name)
+        if a.json:
+            out_json(res)
+        else:
+            print("系统管理员已移交：%s → %s（原系统管理员立即失去系统特权，仓库身份不变）"
+                  % (res["previous"], res["admin"]))
+        return 0
+    print("用法：bt sysadmin transfer \"新管理员\"", file=sys.stderr)
+    return 2
+
+
+# ---------- 管理员操作日志----------
+def cmd_log(a) -> int:
+    store, _board, _pb = _ctx()
+    rows = store.list_admin_log(project=a.project or None, limit=a.limit or 200)
+    if a.json:
+        out_json(rows)
+        return 0
+    if not rows:
+        print("（还没有管理员操作记录）")
+        return 0
+    lines = []
+    for r in rows:
+        changes = json.dumps(r.get("changes") or {}, ensure_ascii=False)
+        lines.append([r.get("at", "").replace("T", " "), r.get("actor", ""),
+                      r.get("action", ""), r.get("project_name") or r.get("project") or "—",
+                      r.get("target") or "—", cut(changes, 50)])
+    print(table(lines, ["时间", "操作者", "动作", "仓库", "对象", "变更"],
+                [19, 10, 22, 12, 16, 50]))
+    print("\n共 %d 条（新的在上）" % len(rows))
     return 0
 
 
@@ -949,13 +1211,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version="BugTavern " + __version__)
     p.add_argument("--json", action="store_true", help="输出 JSON（给程序 / agent 读）")
     p.add_argument("--as", dest="as_", default="", metavar="WHO",
-                   help="用成员原名署名（如 --as Scout），省略时使用 BT_ACTOR 或 user")
+                   help="用成员原名署名（如 --as Scout），省略时使用 BT_ACTOR 或本机登录用户名")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     a = sub.add_parser("add", help="记一条 bug / 任务")
     a.add_argument("title")
     a.add_argument("-p", "--project", default=os.environ.get("BT_PROJECT", ""))
-    # 2026-12-05：`--type` 与 `-k/--kind` 是同一个参数 —— AGENT_API.md 的示例、
+    # `--type` 与 `-k/--kind` 是同一个参数 —— AGENT_API.md 的示例、
     # 以及 `comment --type` / `type add` 用的都是 type，文档和 CLI 得对得上。
     a.add_argument("-k", "--kind", "--type", default=DEFAULT_KIND,
                    help="卡片类型（项目设置里维护，默认 Bug）")
@@ -1030,14 +1292,14 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("-p", "--project", default=os.environ.get("BT_PROJECT", ""))
     a.set_defaults(fn=cmd_comment)
 
-    a = sub.add_parser("read", help="把一张卡标记为已读（未读机制的读点，#36）")
+    a = sub.add_parser("read", help="把一张卡标记为已读（未读机制的读点）")
     a.add_argument("id")
     a.add_argument("-p", "--project", default=os.environ.get("BT_PROJECT", ""))
     a.add_argument("--at", default="", help="标记到某个时间点（缺省 = 现在）")
     a.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
     a.set_defaults(fn=cmd_read)
 
-    a = sub.add_parser("unread", help="列出自己名下的未读更新（#36；closed 不算）")
+    a = sub.add_parser("unread", help="列出自己名下的未读更新（closed 不算）")
     a.add_argument("-p", "--project", default=os.environ.get("BT_PROJECT", ""))
     a.add_argument("--limit", type=int, default=50)
     a.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
@@ -1052,6 +1314,15 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--since", default="", help="2026-12-01T00:00 这种时间点")
     a.add_argument("--limit", type=int, default=200)
     a.set_defaults(fn=cmd_feed)
+
+    a = sub.add_parser("transfer", help="跨仓库正式转移卡片（保留源旧号 / 历史只读；目标领新号并复制）")
+    a.add_argument("id")
+    a.add_argument("-p", "--project", default=os.environ.get("BT_PROJECT", ""),
+                   help="源仓库（项目名 / 代号 / 别名）")
+    a.add_argument("--to", "--target", dest="target", required=True,
+                   help="目标仓库（项目名 / 代号 / 别名）")
+    a.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    a.set_defaults(fn=cmd_transfer)
 
     a = sub.add_parser("close", help="结束一条（默认 closed）")
     a.add_argument("id")
@@ -1089,11 +1360,27 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--to", default="", help="rename: 新名字")
     a.set_defaults(fn=cmd_user)
 
-    a = sub.add_parser("member", help="仓库成员（ls / add / rm；只能从用户池里选）")
-    a.add_argument("action", choices=["ls", "add", "rm"])
-    a.add_argument("name", nargs="?", default="", help="add / rm: 用户名")
+    a = sub.add_parser("member", help="仓库成员（ls / add / rm / leave / transfer；管理员权限）")
+    a.add_argument("action", choices=["ls", "add", "rm", "leave", "transfer"])
+    a.add_argument("name", nargs="?", default="",
+                   help="add / rm: 用户名；transfer: 新管理员（本库普通用户成员）")
     a.add_argument("-p", "--project")
     a.set_defaults(fn=cmd_member)
+
+    a = sub.add_parser("password", help="可选登录密码（set / change / cancel；交互输入，不接受密码参数）")
+    a.add_argument("action", choices=["set", "change", "cancel"])
+    a.set_defaults(fn=cmd_password)
+
+    a = sub.add_parser("sysadmin", help="系统管理员移交（transfer 新管理员）")
+    a.add_argument("action", choices=["transfer"])
+    a.add_argument("name", nargs="?", default="", help="transfer: 新系统管理员（用户池里的普通用户）")
+    a.set_defaults(fn=cmd_sysadmin)
+
+    a = sub.add_parser("log", help="管理员操作日志（系统管理员看全局；仓库管理员限本仓）")
+    a.add_argument("-p", "--project")
+    a.add_argument("--limit", type=int, default=200)
+    a.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    a.set_defaults(fn=cmd_log)
 
     a = sub.add_parser("stats", help="未闭统计")
     a.add_argument("-p", "--project")
@@ -1119,7 +1406,9 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--agents", default="",
                    help="AGENTS.md 路径（目录会补 /AGENTS.md）；给了就注入迭代说明")
     a.add_argument("--db", default="",
-                   help="库文件放哪：目录，或 .db 文件；不存在的无扩展名路径按目录处理")
+                   help="库文件放哪：目录，或 .db 文件；不存在的无扩展名路径按目录处理（旧式显式路径兼容）")
+    a.add_argument("--parent", default="",
+                   help="新建仓库的父目录（默认：软件目录下 REPOSITORY；仓库文件夹名 = 仓库名）")
     a.add_argument("--yes-i-know", dest="yes_i_know", action="store_true",
                    help="purge 专用：确认物理删除（会先备份再送回收站）")
     a.set_defaults(fn=cmd_project)
@@ -1137,11 +1426,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def parse_args_compat(argv: list[str] | None = None):
-    """解析参数，并容忍 `comment`/`note` 的正文写在选项之后（台账 BugTavern #24）。
+    """解析参数，并容忍 `comment`/`note` 的正文写在选项之后。
 
-    argparse 只把紧跟在 id 后面的位置参数吃掉：`bt comment 12 -p X "文字"` 里「文字」会落到
-    unrecognized arguments。这里用 parse_known_args 收下选项之后的位置词，拼回 args.text；
-    其余命令、以及以 `-` 开头的陌生词仍按原来报错。
+ argparse 只把紧跟在 id 后面的位置参数吃掉：`bt comment 12 -p X "文字"` 里「文字」会落到
+ unrecognized arguments。这里用 parse_known_args 收下选项之后的位置词，拼回 args.text；
+ 其余命令、以及以 `-` 开头的陌生词仍按原来报错。
     """
     parser = build_parser()
     args, extra = parser.parse_known_args(argv)
@@ -1157,10 +1446,10 @@ def parse_args_compat(argv: list[str] | None = None):
 def main(argv: list[str] | None = None) -> int:
     # 管道/重定向时 Windows 默认用 GBK 编 stdout，📌✗ 这类字符直接 UnicodeEncodeError
     # （附件行打不出、退出码变 1，agent 侧看起来像命令失败）。非交互一律 UTF-8。
-    # 流是 None 就跳过（台账 #54 根因，2026-12-09 实测）：无控制台的 pythonw 被另一个
+    # 流是 None 就跳过：无控制台的 pythonw 被另一个
     # 无控制台进程拉起、又没接 stdio 时，sys.stdout / sys.stderr 是 None，
-    # 直接 .isatty() 抛 AttributeError，traceback 无处可写 → 进程静默以 rc=1 退出。
-    # 设置里点「重启」后窗口不回来就是它：新实例死在 main() 第一条语句。
+    # 直接 .isatty 抛 AttributeError，traceback 无处可写 → 进程静默以 rc=1 退出。
+    # 设置里点「重启」后窗口不回来就是它：新实例死在 main 第一条语句。
     for stream in (sys.stdout, sys.stderr):
         if stream is None or stream.isatty() or not hasattr(stream, "reconfigure"):
             continue
@@ -1169,8 +1458,37 @@ def main(argv: list[str] | None = None) -> int:
         except (ValueError, OSError):
             pass
     args = parse_args_compat(argv)
+    _ACTOR["value"] = None
+    _AUTH["verified"] = False
     try:
-        return args.fn(args)
+        if getattr(args, "fn", None) in (cmd_serve, cmd_ui):
+            return args.fn(args)
+        # 先做旧默认布局升级（内部迁移锁源 / 目标目录），再拿当前数据目录
+        # 操作锁；否则先锁旧源后升级会重复获取同一目录锁（自锁等满超时、旧布局永不迁移）。
+        try:
+            data_dir_mod.upgrade_default_layout()
+        except Exception:                          # noqa: BLE001 失败回落旧源可读，命令照常
+            pass
+        # CLI 命令与数据目录迁移跨进程互斥；迁移中明确拒绝或等待后按新 location 重试
+        # 并发首启时后到 CLI 要能等前面进程完成升级 / 读取后读同一已迁移目录
+        # （默认给迁移级等待；显式设置 BT_DATA_LOCK_WAIT 时仍按该值，保留忙时拒绝回归）。
+        _lock_wait = data_dir_mod.operation_lock_wait()
+        if not str(os.environ.get("BT_DATA_LOCK_WAIT") or "").strip():
+            _lock_wait = max(30.0, data_dir_mod.migration_lock_wait())
+        with data_dir_mod.hold_current_data_dir(wait=_lock_wait):
+            actor = _resolve_actor(args)
+            if not actor:
+                print("✗ 请先选择用户名登录（设置里的用户名，或用 --as 成员名）", file=sys.stderr)
+                return 2
+            _ACTOR["value"] = actor
+            _cli_authenticate(actor)          # 受保护账户须验证密码（交互输入）
+            return args.fn(args)
+    except data_dir_mod.DataDirBusy as e:
+        print("✗ %s" % e, file=sys.stderr)
+        return 2
+    except (perm_rules.LoginRequired, perm_rules.AccessDenied) as e:
+        print("✗ %s" % (e.args[0] if e.args else str(e)), file=sys.stderr)
+        return 2
     except (ValueError, KeyError) as e:
         msg = e.args[0] if e.args else str(e)
         print("✗ %s" % msg, file=sys.stderr)

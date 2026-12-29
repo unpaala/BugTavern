@@ -1,24 +1,22 @@
 # -*- coding: utf-8 -*-
 """☆外部：把「BugTavern 迭代台账」说明自动注入项目仓库的 AGENTS.md。
 
-口径（2026-12-06 用户 #15）：
-  · 项目设置里可链接某个仓库的 AGENTS.md；链接时注入一段带标记的说明，创建项目时可以顺手注入一次；
-  · 移除项目（或解除链接）时把注入的那段删掉，**不动文件里的其它内容**；
-  · 有些项目不需要 AI 迭代，可以不链接（agents_md 为空即可）；
-  · 注入是用标记块做的，重复注入 = 原位替换，不会叠出多份；手工改块内内容会在下次注入时被覆盖。
-  · 台账 #75（2026-12-19）：块里还要带上当前仓库的卡片类型（含描述）、标签（含描述）、
-    优先级顺序；类型 / 标签变动时由 MultiStore 自动原位重写这个块。
-  · 台账 #83（2026-12-20 用户：模板冗余，优先级一条讲了 3 遍）：默认模板每条规则只写一次 ——
-    优先级顺序、类型规则、标签规则各留在清单自己的那一行，汇报对象并入「指派给用户」、
-    例证并入交活 comment；规则内容一条不少。顺带把 `inbox` 命令补上 `--as`：
-    它靠署名判断「不是自己写的」，不带会按 `user` 算，列出来的是等用户回的卡（方向反了）。
-  · 台账 #86 续（2026-12-23 用户）：内置默认模板、清单标题与规则说明支持 zh-CN / zh-TW / en
-    （文案在 `ledger_text.py`）；切语言时只把可确认是软件自动生成的默认注入块同步到新语言，
-    只替换成对标记之间的内容，保留块外字节 / 换行 / 编码；手改 / 异常 / 只读 / 冲突时保留原文并报原因。
-  · 台账 #86 续增补（2026-12-23 用户）：默认模板与提示词补「遇阻交回、继续下一张」；
-    切语言同步把上一版内置默认模板的渲染也算作可确认自动生成（旧版块安全升级，手改旧块仍保留）。
-  · 2026-12-23 复核：命令参数位置对含空格的项目名 / 汇报对象 / 源码与便携路径加引号，
-    便携 exe 区分 PowerShell（& 调用运算符）与 cmd / Git Bash；展示文本原样，旧版块仍可切语言升级。
+说明：
+ · 项目设置里可链接某个仓库的 AGENTS.md；链接时注入一段带标记的说明，创建项目时可以顺手注入一次；
+ · 移除项目（或解除链接）时把注入的那段删掉，**不动文件里的其它内容**；
+ · 有些项目不需要 AI 迭代，可以不链接（agents_md 为空即可）；
+ · 注入是用标记块做的，重复注入 = 原位替换，不会叠出多份；手工改块内内容会在下次注入时被覆盖。
+ · 块里还要带上当前仓库的卡片类型（含描述）、标签（含描述）、优先级顺序；
+ 类型 / 标签变动时由 MultiStore 自动原位重写这个块。
+ · 默认模板每条规则只写一次 —— 优先级顺序、类型规则、标签规则各留在清单自己的那一行，
+ 汇报对象并入「指派给用户」、例证并入交活 comment；规则内容一条不少。
+ `inbox` 命令带 `--as`：它靠署名判断「不是自己写的」，不带会按 `user` 算，列出来的是等用户回的卡（方向反了）。
+ · 内置默认模板、清单标题与规则说明支持 zh-CN / zh-TW / en（文案在 `ledger_text.py`）；
+ 切语言时只把可确认是软件自动生成的默认注入块同步到新语言，只替换成对标记之间的内容，
+ 保留块外字节 / 换行 / 编码；手改 / 异常 / 只读 / 冲突时保留原文并报原因。
+ 切语言同步把上一版内置默认模板的渲染也算作可确认自动生成（旧版块安全升级，手改旧块仍保留）。
+ · 命令参数位置对含空格的项目名 / 汇报对象 / 源码与便携路径加引号，
+ 便携 exe 区分 PowerShell（& 调用运算符）与 cmd / Git Bash；展示文本原样，旧版块仍可切语言升级。
 """
 from __future__ import annotations
 
@@ -37,9 +35,9 @@ END = "<!-- BUGTAVERN:LEDGER:END -->"
 _BLOCK_RE = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", re.S)
 
 # BT 主程序自己的位置（adapters/ 的上一层）；注入内容里的路径都从它推导，
-# 换电脑 / 换目录后重新注入一次就是新机器的正确路径（2026-12-06 #20）。
-# 台账 #86：便携 exe 没有系统 Python —— 命令改用 exe 自身路径（含空格加引号），{api} 指向随包文档。
-# 2026-12-23 复核：路径 / 项目名 / 成员名 / 汇报对象含空格时，命令参数位置必须加引号；
+# 换电脑 / 换目录后重新注入一次就是新机器的正确路径。
+# 便携 exe 没有系统 Python —— 命令改用 exe 自身路径（含空格加引号），{api} 指向随包文档。
+# 路径 / 项目名 / 成员名 / 汇报对象含空格时，命令参数位置必须加引号；
 # 便携 exe 在 PowerShell 里要以 `&` 调用运算符开头（cmd / Git Bash 不加 `&`）。
 ROOT = runtime.resource_root()
 FROZEN = runtime.is_frozen()
@@ -48,7 +46,7 @@ _UNSAFE_ARG_RE = re.compile(r"""[\s"'&|<>()^%!;$`*?\[\]{}#~\\]""")
 
 def quote_arg(value) -> str:
     """把值放到 cmd / PowerShell / Git Bash 的命令参数位置；含空格或 shell 特殊字符时加双引号。
-    普通值保持原样（源码模式无空格路径 / 普通项目名输出不变，旧注入块仍能逐字匹配）。"""
+ 普通值保持原样（源码模式无空格路径 / 普通项目名输出不变，旧注入块仍能逐字匹配）。"""
     s = str(value if value is not None else "")
     if s and not _UNSAFE_ARG_RE.search(s):
         return s
@@ -72,9 +70,9 @@ else:
 _LEGACY_CMD = ('"%s"' % MAIN) if FROZEN else ("python " + MAIN)
 
 # 注入模板：占位符 {code} {db} {main} {api} {owner} {catalog}（{types} {tags} {priorities} 也可单独用）；
-# 设置页可改（settings.json 的 ledger_template），留空 = 用这份默认（2026-12-06 #20）。
+# 设置页可改（settings.json 的 ledger_template），留空 = 用这份默认。
 # {owner} = 设置里保存的用户名（agent 的汇报对象）。
-# 台账 #75：自定义模板里没写 {catalog}/{types}/{tags}/{priorities} 时，清单会自动附在块尾。
+# 自定义模板里没写 {catalog}/{types}/{tags}/{priorities} 时，清单会自动附在块尾。
 DEFAULT_TEMPLATE = ledger_text.DEFAULT_TEMPLATES["zh-CN"]
 
 _CATALOG_KEYS = ("{catalog}", "{types}", "{tags}", "{priorities}")
@@ -127,7 +125,7 @@ def _tags_text(tags, code: str = "", locale: str = "zh-CN", legacy: bool = False
 
 def _priorities_text(locale: str = "zh-CN") -> str:
     txt = ledger_text.for_locale(locale)
-    # 顺序口径取 core 的同一份（/api/meta 的 priority_order 也是它），这里不再手抄一遍；
+    # 顺序说明取 core 的同一份（/api/meta 的 priority_order 也是它），这里不再手抄一遍；
     # 只有语言文案走 ledger_text，P0 > P1 > P2 > P3 这部分三种语言一致。
     order = PRIORITY_ORDER_TEXT if normalize_locale(locale) == "zh-CN" else txt["priority_order"]
     return txt["priority_line"] % order
@@ -193,12 +191,12 @@ def render_block(code: str, db_path: str = "", template: str = "", owner: str = 
                  types=None, tags=None, locale: str = "zh-CN") -> str:
     """按模板渲染注入块；template 空 = 内置默认（按 locale 取三语默认）。
 
-    模板由调用方传（web_api / CLI 会把设置页保存的 ledger_template 带进来），
-    这一层不读配置 —— 保持纯函数好测（2026-12-06 #20）。
-    owner：汇报对象（设置里的用户名，2026-12-08 #40）；空 = 用「用户的名字」（按语言）占位。
-    types / tags：当前项目的清单（含 description）；None = 没传清单，只给查询命令。
-    2026-12-23：内置模板只在命令参数位置用 {code_q} / {owner_q}（含空格时加引号），
-    展示文本仍用 {code} / {owner} 原样；自定义模板里的旧占位符保持原样。
+ 模板由调用方传（web_api / CLI 会把设置页保存的 ledger_template 带进来），
+ 这一层不读配置 —— 保持纯函数好测。
+ owner：汇报对象；空 = 用「用户的名字」（按语言）占位。
+ types / tags：当前项目的清单（含 description）；None = 没传清单，只给查询命令。
+ 内置模板只在命令参数位置用 {code_q} / {owner_q}（含空格时加引号），
+ 展示文本仍用 {code} / {owner} 原样；自定义模板里的旧占位符保持原样。
     """
     return _render_block(code, db_path, template, owner=owner, types=types, tags=tags,
                          locale=locale, legacy=False)
@@ -226,7 +224,7 @@ def inject(path: str, code: str, db_path: str = "", template: str = "", owner: s
             text = f.read()
     block = render_block(code, db_path, template, owner=owner, types=types, tags=tags, locale=locale)
     if BEGIN in text and END in text:
-        # 2026-12-06 #18：替换串必须用函数传 —— 块里有 Windows 路径（D:\Demo...），
+        # 替换串必须用函数传 —— 块里有 Windows 路径（D:\Demo...），
         # 直接当 repl 会被当成正则转义（\P → re.error: bad escape）
         text = _BLOCK_RE.sub(lambda _m: block, text, count=1)
     else:
@@ -263,7 +261,7 @@ def has_block(path: str) -> bool:
     return BEGIN in text and END in text
 
 
-# ---------- 切语言同步（#86 续）：只动成对标记之间可确认的自动生成内容 ----------
+# ---------- 切语言同步：只动成对标记之间可确认的自动生成内容 ----------
 
 def _expected_inner(code: str, db_path: str, owner: str, types, tags, locale: str,
                     template: str = "", legacy: bool = False) -> str:
@@ -280,7 +278,7 @@ def _norm_nl(s: str) -> str:
 
 def _detect_codec(data: bytes):
     """识别文本编码（返回 codec 名；只看 BOM / 严格解码，不改字节）。认得：UTF-8（含 BOM）、
-    UTF-16 LE/BE（带 BOM）、GB18030；都认不出返回 None（按异常处理、保留原文）。"""
+ UTF-16 LE/BE（带 BOM）、GB18030；都认不出返回 None（按异常处理、保留原文）。"""
     if data.startswith(b"\xef\xbb\xbf"):
         return "utf-8"
     if data.startswith(b"\xff\xfe"):
@@ -300,13 +298,13 @@ def sync_block_locale(path: str, code: str, db_path: str = "", owner: str = "",
                       types=None, tags=None, target_locale: str = "zh-CN") -> dict:
     """把已链接项目里「由软件管理的默认注入块」同步到 target_locale。
 
-    只替换 BEGIN 与 END 两个标记之间的内容（标记本身与块外每个字节都不动，保留 BOM / 编码 /
-    换行风格）。先确认现有块内容 == 软件在任一语言下按当前项目数据 / 默认模板渲染的结果
-    （含上一版内置默认模板的渲染，旧版自动块也能安全升级）才替换；否则保留原文并返回原因码。
+ 只替换 BEGIN 与 END 两个标记之间的内容（标记本身与块外每个字节都不动，保留 BOM / 编码 /
+ 换行风格）。先确认现有块内容 == 软件在任一语言下按当前项目数据 / 默认模板渲染的结果
+ （含上一版内置默认模板的渲染，旧版自动块也能安全升级）才替换；否则保留原文并返回原因码。
 
-    返回：{ok: bool, changed: bool, reason: str}
-      reason: ok / no_block / missing / unreadable / encoding / malformed / conflict /
-              manual_edit / read_only / write_failed
+ 返回：{ok: bool, changed: bool, reason: str}
+ reason: ok / no_block / missing / unreadable / encoding / malformed / conflict /
+ manual_edit / read_only / write_failed
     """
     fp = resolve(path) if path else ""
     if not fp or not os.path.isfile(fp):

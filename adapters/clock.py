@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""☆外部：时钟。core 只接受 now() 字符串，不自己取时间。"""
+"""☆外部：时钟。core 只接受 now 字符串，不自己取时间。"""
 from __future__ import annotations
 
 import datetime as _dt

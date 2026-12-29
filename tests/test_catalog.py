@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""台账 #75（2026-12-19）：卡片类型 / 标签的描述、仅用户可改类型、模板、Agent 规则、注入块。
+"""卡片类型 / 标签的描述、仅用户可改类型、模板、Agent 规则、注入块。
 
 全部用临时目录，不碰真实配置 / 真库。
 """
@@ -251,14 +251,20 @@ def test_api_descriptions_and_agent_guards():
         ms, us = _setup(td)
         api = _api(ms, us, user="unpaala")
         board = ItemBoard(ms, lambda: "2026-12-19T10:00:00")
+        # AI Agent 与普通成员都必须在用户池 + 仓库成员里；管理员是创建人 unpaala
+        ms.add_user("Hera", "agent")
+        ms.add_user("Bob")
+        ms.add_member("probe", "unpaala")
+        ms.add_member("probe", "Hera")
+        ms.add_member("probe", "Bob")
 
-        # 用户（无 actor → 设置里的用户名）建类型：必须带描述
+        # 仓库管理员（默认身份 unpaala）建类型：必须带描述
         st, body = api.post("/api/type", {"project": "probe", "name": "BUG"})
         assert st == 400 and "描述" in _j(body)["error"], body
         st, body = api.post("/api/type", {"project": "probe", "name": "BUG",
                                           "description": "缺陷、故障或不符合预期的事件"})
         assert st == 200, body
-        # Agent 不能建 / 改 / 删 / 改描述 / 排序 / 应用模板
+        # AI Agent 不能改仓库 / 类型 / 全局模板；普通非管理员成员也不能改仓库配置
         agent_calls = [
             ("/api/type", {"project": "probe", "name": "X", "description": "x"}),
             ("/api/type/rename", {"project": "probe", "name": "BUG", "new_name": "Bug"}),
@@ -270,23 +276,23 @@ def test_api_descriptions_and_agent_guards():
             ("/api/type/template/remove", {"name": "T"}),
         ]
         for path, body_in in agent_calls:
-            st, body = api.post(path, dict(body_in, actor="agent:owl"))
-            assert st == 400 and "AI Agent" in _j(body)["error"], (path, st, body)
-            st, body = api.post(path, dict(body_in, actor="Scout"))
-            assert st == 400 and "AI Agent" in _j(body)["error"], (path, st, body)
+            st, body = api.post(path, dict(body_in, actor="Hera"))
+            assert st == 403 and "AI Agent" in _j(body)["error"], (path, st, body)
+            st, body = api.post(path, dict(body_in, actor="Bob"))
+            assert st == 403 and "管理员" in _j(body)["error"], (path, st, body)
         assert [t["name"] for t in ms.list_types("probe")] == ["Bug", "Add", "Imp", "Del", "BUG"]
         assert ms.list_types("probe")[-1]["description"] == "缺陷、故障或不符合预期的事件"
 
-        # 用户改描述 OK
+        # 仓库管理员改描述 OK
         st, body = api.post("/api/type/description", {"project": "probe", "name": "BUG",
                                                       "description": "新的说明"})
         assert st == 200 and _j(body)["description"] == "新的说明", body
 
-        # 标签：Agent 可以创建，但必须带描述；Agent 不能改已有标签清单
-        st, body = api.post("/api/tag", {"project": "probe", "name": "导出", "actor": "agent:owl"})
+        # 标签：Agent 成员可以创建（必须带描述）；不能改已有标签清单
+        st, body = api.post("/api/tag", {"project": "probe", "name": "导出", "actor": "Hera"})
         assert st == 400 and "描述" in _j(body)["error"], body
         st, body = api.post("/api/tag", {"project": "probe", "name": "导出",
-                                         "description": "负责导出功能", "actor": "agent:owl"})
+                                         "description": "负责导出功能", "actor": "Hera"})
         assert st == 200, body
         tags = {t["name"]: t for t in ms.list_tags("probe")}
         assert tags["导出"]["description"] == "负责导出功能"
@@ -295,37 +301,36 @@ def test_api_descriptions_and_agent_guards():
                 ("/api/tag/remove", {"project": "probe", "name": "导出"}),
                 ("/api/tag/description", {"project": "probe", "name": "导出", "description": "x"}),
                 ("/api/tag/reorder", {"project": "probe", "order": ["导出"]})):
-            st, body = api.post(path, dict(body_in, actor="agent:owl"))
-            assert st == 400 and "AI Agent" in _j(body)["error"], (path, st, body)
+            st, body = api.post(path, dict(body_in, actor="Hera"))
+            assert st == 403 and "AI Agent" in _j(body)["error"], (path, st, body)
 
-        # 建卡：Agent 用已有标签 OK；新标签必须带描述；Agent 不能改已有卡片的标签
-        st, body = api.post("/api/item", {"project": "probe", "title": "A", "actor": "agent:owl",
+        # 建卡：Agent 成员用已有标签 OK；新标签必须带描述；Agent 不能改已有卡片的标签
+        st, body = api.post("/api/item", {"project": "probe", "title": "A", "actor": "Hera",
                                           "tags": ["导出"]})
         assert st == 200, body
         card = _j(body)
-        st, body = api.post("/api/item", {"project": "probe", "title": "B", "actor": "agent:owl",
+        st, body = api.post("/api/item", {"project": "probe", "title": "B", "actor": "Hera",
                                           "tags": ["新标签"]})
         assert st == 400 and "新标签" in _j(body)["error"], body
-        st, body = api.post("/api/item", {"project": "probe", "title": "B", "actor": "agent:owl",
+        st, body = api.post("/api/item", {"project": "probe", "title": "B", "actor": "Hera",
                                           "tags": ["新标签"],
                                           "tag_descriptions": {"新标签": "新加的标签说明"}})
         assert st == 200, body
         assert {t["name"]: t["description"] for t in ms.list_tags("probe")}["新标签"] == \
             "新加的标签说明"
         st, body = api.post("/api/item/update", {"id": card["id"], "project": "probe",
-                                                 "tags": ["新标签"], "actor": "agent:owl"})
-        assert st == 400 and "标签" in _j(body)["error"], body
+                                                 "tags": ["新标签"], "actor": "Hera"})
+        assert st == 403 and "标签" in _j(body)["error"], body
         st, body = api.post("/api/item/comment", {"id": card["id"], "project": "probe",
-                                                  "text": "改标签", "actor": "agent:owl",
+                                                  "text": "改标签", "actor": "Hera",
                                                   "changes": {"tags": ["新标签"]}})
-        assert st == 400 and "标签" in _j(body)["error"], body
+        assert st == 403 and "标签" in _j(body)["error"], body
         assert ms.get(card["id"], "probe").tags == ("导出",)
-        # 用户改标签 OK
+        # 仓库管理员改标签 OK
         st, body = api.post("/api/item/update", {"id": card["id"], "project": "probe",
                                                  "tags": ["新标签"]})
         assert st == 200 and ms.get(card["id"], "probe").tags == ("新标签",), body
         _close(ms)
-
 
 def test_api_templates_crud_limit_and_readonly_default():
     with tempfile.TemporaryDirectory() as td:
@@ -406,23 +411,32 @@ def _cli(argv, env_dir=None):
 def test_cli_type_tag_rules_and_tag_desc():
     td = tempfile.mkdtemp(prefix="bt75_")
     old_env = os.environ.get("BT_DATA_DIR")
+    old_repo_root = os.environ.get("BT_REPOSITORY_ROOT")
     os.environ["BT_DATA_DIR"] = td
+    os.environ["BT_REPOSITORY_ROOT"] = os.path.join(td, "repos")
     try:
         UserSettings(os.path.join(td, "settings.json")).save(user_name="unpaala")
         rc, out, err = _cli(["project", "add", "probe"])
         assert rc == 0, err
+        # Hera = 仓库成员里的 AI Agent；Bob = 普通成员（非管理员）
+        assert _cli(["user", "add", "Hera", "--agent"])[0] == 0
+        assert _cli(["user", "add", "Bob"])[0] == 0
+        assert _cli(["member", "add", "Hera", "-p", "probe"])[0] == 0
+        assert _cli(["member", "add", "Bob", "-p", "probe"])[0] == 0
 
-        # Agent 不能建 / 改 / 删类型
-        rc, out, err = _cli(["--as", "agent:owl", "type", "add", "BUG", "缺陷", "-p", "probe"])
+        # AI Agent 不能建 / 改 / 删类型；普通成员也不能（只有仓库管理员）
+        rc, out, err = _cli(["--as", "Hera", "type", "add", "BUG", "缺陷", "-p", "probe"])
         assert rc != 0 and "AI Agent" in err, (rc, err)
-        rc, out, err = _cli(["--as", "Scout", "type", "rename", "Bug", "--to", "X", "-p", "probe"])
+        rc, out, err = _cli(["--as", "Hera", "type", "rename", "Bug", "--to", "X", "-p", "probe"])
         assert rc != 0 and "AI Agent" in err, (rc, err)
-        rc, out, err = _cli(["--as", "agent:owl", "type", "desc", "Bug", "x", "-p", "probe"])
+        rc, out, err = _cli(["--as", "Hera", "type", "desc", "Bug", "x", "-p", "probe"])
         assert rc != 0 and "AI Agent" in err, (rc, err)
-        rc, out, err = _cli(["--as", "agent:owl", "type", "apply", "默认模板", "-p", "probe"])
+        rc, out, err = _cli(["--as", "Hera", "type", "apply", "默认模板", "-p", "probe"])
         assert rc != 0 and "AI Agent" in err, (rc, err)
+        rc, out, err = _cli(["--as", "Bob", "type", "add", "BUG", "缺陷", "-p", "probe"])
+        assert rc != 0 and "管理员" in err, (rc, err)
 
-        # 用户建类型：必须带描述；ls 带 description
+        # 仓库管理员建类型：必须带描述；ls 带 description
         rc, out, err = _cli(["type", "add", "BUG", "-p", "probe"])
         assert rc != 0 and "描述" in err, (rc, err)
         rc, out, err = _cli(["type", "add", "BUG", "缺陷、故障或不符合预期的事件", "-p", "probe"])
@@ -435,36 +449,36 @@ def test_cli_type_tag_rules_and_tag_desc():
         rc, out, err = _cli(["type", "apply", "默认模板", "-p", "probe"])
         assert rc == 0 and "Add" in out and "Del" in out and "Imp" in out, (rc, out, err)
 
-        # Agent 可以建标签（必须带描述），但不能改已有标签
-        rc, out, err = _cli(["--as", "agent:owl", "tag", "add", "导出", "-p", "probe"])
+        # Agent 成员可以建标签（必须带描述），但不能改已有标签
+        rc, out, err = _cli(["--as", "Hera", "tag", "add", "导出", "-p", "probe"])
         assert rc != 0 and "描述" in err, (rc, err)
-        rc, out, err = _cli(["--as", "agent:owl", "tag", "add", "导出", "负责导出功能", "-p", "probe"])
+        rc, out, err = _cli(["--as", "Hera", "tag", "add", "导出", "负责导出功能", "-p", "probe"])
         assert rc == 0, err
         rc, out, err = _cli(["--json", "tag", "ls", "-p", "probe"])
         tags = {t["name"]: t for t in json.loads(out)}
         assert tags["导出"]["description"] == "负责导出功能"
-        for argv in (["--as", "agent:owl", "tag", "desc", "导出", "x", "-p", "probe"],
-                     ["--as", "agent:owl", "tag", "rename", "导出", "--to", "x", "-p", "probe"]):
+        for argv in (["--as", "Hera", "tag", "desc", "导出", "x", "-p", "probe"],
+                     ["--as", "Hera", "tag", "rename", "导出", "--to", "x", "-p", "probe"]):
             rc, out, err = _cli(argv)
             assert rc != 0 and "AI Agent" in err, (argv, rc, err)
         rc, out, err = _cli(["tag", "desc", "导出", "导出与生成报告", "-p", "probe"])
         assert rc == 0, err
 
         # 建卡时 Agent 可用已有标签；新标签必须带 --tag-desc
-        rc, out, err = _cli(["--as", "agent:owl", "add", "卡1", "-p", "probe", "--tag", "导出"])
+        rc, out, err = _cli(["--as", "Hera", "add", "卡1", "-p", "probe", "--tag", "导出"])
         assert rc == 0, err
-        rc, out, err = _cli(["--as", "agent:owl", "add", "卡2", "-p", "probe", "--tag", "新标签"])
+        rc, out, err = _cli(["--as", "Hera", "add", "卡2", "-p", "probe", "--tag", "新标签"])
         assert rc != 0 and "新标签" in err, (rc, err)
-        rc, out, err = _cli(["--as", "agent:owl", "add", "卡2", "-p", "probe",
+        rc, out, err = _cli(["--as", "Hera", "add", "卡2", "-p", "probe",
                              "--tag", "新标签", "--tag-desc", "新标签=新标签说明"])
         assert rc == 0, err
         rc, out, err = _cli(["--json", "tag", "ls", "-p", "probe"])
         assert {t["name"]: t["description"] for t in json.loads(out)}["新标签"] == "新标签说明"
 
         # Agent 不能改已有卡片的标签
-        rc, out, err = _cli(["--as", "agent:owl", "set", "1", "tags=导出", "-p", "probe"])
+        rc, out, err = _cli(["--as", "Hera", "set", "1", "tags=导出", "-p", "probe"])
         assert rc != 0 and "标签" in err, (rc, err)
-        rc, out, err = _cli(["--as", "agent:owl", "comment", "1", "改标签", "-p", "probe",
+        rc, out, err = _cli(["--as", "Hera", "comment", "1", "改标签", "-p", "probe",
                              "--tag", "新标签"])
         assert rc != 0 and "标签" in err, (rc, err)
         rc, out, err = _cli(["set", "1", "tags=新标签", "-p", "probe"])
@@ -474,9 +488,12 @@ def test_cli_type_tag_rules_and_tag_desc():
             os.environ.pop("BT_DATA_DIR", None)
         else:
             os.environ["BT_DATA_DIR"] = old_env
+        if old_repo_root is None:
+            os.environ.pop("BT_REPOSITORY_ROOT", None)
+        else:
+            os.environ["BT_REPOSITORY_ROOT"] = old_repo_root
         import shutil
         shutil.rmtree(td, ignore_errors=True)
-
 
 # ---------- AGENTS.md 注入：清单 + 自动同步 ----------
 def test_agents_injection_has_catalog_and_auto_syncs():
@@ -499,7 +516,7 @@ def test_agents_injection_has_catalog_and_auto_syncs():
         assert "`导出` — 负责导出功能" in text
         assert "P0" in text and "P3" in text and "无优先级" in text
         assert "不能新建 / 修改卡片类型" in text or "只读" in text
-        # 台账 #83：优先级顺序、类型 / 标签规则在块里各只讲一次（原来正文又复述了一遍）
+        # 优先级顺序、类型 / 标签规则在块里各只讲一次（原来正文又复述了一遍）
         assert text.count("P0 > P1 > P2 > P3 > 无优先级（未定）") == 1
         assert text.count("只能由用户维护") == 1 and text.count("优先复用已有") == 1
 
@@ -535,7 +552,7 @@ def test_agents_injection_has_catalog_and_auto_syncs():
         text = open(fp, encoding="utf-8").read()
         assert "自定义模板 probe / unpaala" in text
         assert "`新模块` — 模块标签" in text and "P0" in text
-        # #83：清单只附一份、且在块尾（老的自定义模板没写占位符也照旧）
+        # 清单只附一份、且在块尾（老的自定义模板没写占位符也照旧）
         body = text.split(ledger_inject.BEGIN)[1].split(ledger_inject.END)[0]
         assert body.rstrip("\n").endswith("已结束的沉底不算。")
         assert text.count("P0 > P1 > P2 > P3 > 无优先级（未定）") == 1

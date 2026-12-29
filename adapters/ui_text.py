@@ -2,7 +2,7 @@
 """☆外部：界面文案取词 —— 读三语键表 `adapters/ui/i18n.json`，给桌面壳用
 （窗口标题 / 托盘菜单 / 选文件过滤器 / 壳自己报的错）。
 
-台账 #85（2026-12-21 用户定）：界面文案只有这一张键表；网页界面由 `adapters/ui/i18n.js`
+界面文案只有这一张键表；网页界面由 `adapters/ui/i18n.js`
 读同一个文件，Python 侧（gui.py / tray.py）经这里取。占位符写法与 JS 侧一致：
 `{name}` 直接填、`{names:list}` 把「、」连接的清单按语言重排；值是 {one, other} 时按 `n` 分单复数。
 支持哪些语言、缺省、回落这些规则在 core/locales.py。
@@ -27,7 +27,7 @@ _cache: dict[str, tuple[tuple[int, int], dict]] = {}
 
 def table(path: str = TABLE_PATH) -> dict:
     """键表 {语言: {键: 文案}}；文件没改（mtime / 大小）就用上次读的。
-    读不到 / 不是 JSON → {}：文案回落成键名，但程序照常起。"""
+ 读不到 / 不是 JSON → {}：文案回落成键名，但程序照常起。"""
     try:
         st = os.stat(path)
         sig = (st.st_mtime_ns, st.st_size)
@@ -83,5 +83,5 @@ def text(locale, key: str, **params) -> str:
 
 def product_title(locale) -> str:
     """窗口标题 / 托盘提示：`BugTavern · 虫子酒馆`（前缀 BugTavern 三种语言都一样 ——
-    gui.py 按它找窗口、判单实例，别改顺序）。"""
+ gui.py 按它找窗口、判单实例，别改顺序）。"""
     return text(locale, "product.title")

@@ -71,7 +71,7 @@ CREATE TABLE attachments (
 
 
 def test_numbering_restarts_and_types_and_attachment_folders_move():
-    """旧全局编号 #5 / #9 → 本项目 #1 / #2；附件目录跟着搬；旧 kind 进类型清单。"""
+    """旧全局编号 / → 本项目 #1 / #2；附件目录跟着搬；旧 kind 进类型清单。"""
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, "issues.db")
         c = sqlite3.connect(path)

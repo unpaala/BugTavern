@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""台账 #78（2026-12-15，#76 复盘）：代码指纹 + /api/health 自报身份 + 壳认「端口上是旧后台」。
+"""代码指纹 + /api/health 自报身份 + 壳认「端口上是旧后台」。
 
-背景：#76 在仓库设置里把标签改成已有名字 —— 代码已改成合并，用户操作却「没报改名错、也没合并」。
+背景： 在仓库设置里把标签改成已有名字 —— 代码已改成合并，用户操作却「没报改名错、也没合并」。
 查清：面板一直开着，后台服务还是前一天启动的那份旧代码（页面是新脚本、接口是旧的）。
 现在 /api/health 带 pid + 三个指纹（code 启动时 / code_now 磁盘上现在 / ui_code 界面文件现在）：
-  · 界面据此在顶上挂「程序已更新 → 重启软件 / 刷新页面」提示条；
-  · 桌面壳重启时据此认出端口上那个旧代码后台并停掉（不认的不是 BT 后台 / 新代码就不动）。
+ · 界面据此在顶上挂「程序已更新 → 重启软件 / 刷新页面」提示条；
+ · 桌面壳重启时据此认出端口上那个旧代码后台并停掉（不认的不是 BT 后台 / 新代码就不动）。
 """
 from __future__ import annotations
 
@@ -19,8 +19,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
+from _isolation import isolated_env                              # noqa: E402
 from adapters import code_version                                   # noqa: E402
 from adapters.multi_store import MultiStore                         # noqa: E402
 from adapters.workspaces import Workspaces                          # noqa: E402
@@ -112,41 +115,46 @@ def test_stale_backend_pid_recognises_old_code_only():
 
 
 def test_stop_backend_kills_a_stale_foreign_backend_for_real():
-    """复用来的旧后台（proc=None）：重启 / 退出时也要停掉，否则「重启软件」以后新壳又接回旧服务。"""
+    """复用来的旧后台（proc=None）：重启 / 退出时也要停掉，否则「重启软件」以后新壳又接回旧服务。
+
+`_stop_backend` 会写 restart.log —— 必须隔离 LOCALAPPDATA / 用户目录 / 数据路径，
+ 不能写到外层真实默认目录。
+    """
     from adapters import gui
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
-    saved = (gui.stale_backend_pid, gui.alive, dict(gui.WIN))
-    try:
-        gui.WIN["proc"] = None
-        gui.WIN["port"] = 8791
-        gui.WIN["quit"] = False
-        gui.stale_backend_pid = lambda port: child.pid
-        gui.alive = lambda port: False                       # 端口上「已经没有服务」→ 不用等
-        gui.GuiApi._stop_backend(None)                       # 只用模块级函数，self 用不上
-        for _ in range(50):
-            if child.poll() is not None:
-                break
-            time.sleep(0.1)
-        assert child.poll() is not None, "旧后台（外部 PID）必须被停掉"
-        assert gui.WIN["quit"] is True, "照旧告诉看门狗别再拉起服务"
-        # 正在跑当前代码的外部服务（stale_backend_pid → None）：不能动
-        victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+    with isolated_env():
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+        saved = (gui.stale_backend_pid, gui.alive, dict(gui.WIN))
         try:
             gui.WIN["proc"] = None
+            gui.WIN["port"] = 8791
             gui.WIN["quit"] = False
-            gui.stale_backend_pid = lambda port: None
-            gui.GuiApi._stop_backend(None)
-            time.sleep(0.3)
-            assert victim.poll() is None, "跑着当前代码的外部服务不动"
+            gui.stale_backend_pid = lambda port: child.pid
+            gui.alive = lambda port: False                   # 端口上「已经没有服务」→ 不用等
+            gui.GuiApi._stop_backend(None)                   # 只用模块级函数，self 用不上
+            for _ in range(50):
+                if child.poll() is not None:
+                    break
+                time.sleep(0.1)
+            assert child.poll() is not None, "旧后台（外部 PID）必须被停掉"
+            assert gui.WIN["quit"] is True, "照旧告诉看门狗别再拉起服务"
+            # 正在跑当前代码的外部服务（stale_backend_pid → None）：不能动
+            victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+            try:
+                gui.WIN["proc"] = None
+                gui.WIN["quit"] = False
+                gui.stale_backend_pid = lambda port: None
+                gui.GuiApi._stop_backend(None)
+                time.sleep(0.3)
+                assert victim.poll() is None, "跑着当前代码的外部服务不动"
+            finally:
+                if victim.poll() is None:
+                    victim.kill()
         finally:
-            if victim.poll() is None:
-                victim.kill()
-    finally:
-        gui.stale_backend_pid, gui.alive, old = saved
-        gui.WIN.clear()
-        gui.WIN.update(old)
-        if child.poll() is None:
-            child.kill()
+            gui.stale_backend_pid, gui.alive, old = saved
+            gui.WIN.clear()
+            gui.WIN.update(old)
+            if child.poll() is None:
+                child.kill()
 
 
 if __name__ == "__main__":

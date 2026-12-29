@@ -37,7 +37,7 @@ def make_handler(api: Api):
         def _fail(self, e: Exception):
             """兜底：handler 里任何没接住的异常都要变成一条 JSON 错误。
 
-            否则连接会被直接掐断，前端 fetch 只会报 "Failed to fetch"，看不到原因。
+ 否则连接会被直接掐断，前端 fetch 只会报 "Failed to fetch"，看不到原因。
             """
             import traceback
             traceback.print_exc()
@@ -56,7 +56,7 @@ def make_handler(api: Api):
                 return self._send(400, json.dumps({"error": "bad body: %s" % e},
                                                   ensure_ascii=False).encode("utf-8"))
             try:
-                rsp = api.post(self.path, body)
+                rsp = api.post(self.path, body, headers=dict(self.headers.items()))
             except Exception as e:                    # noqa: BLE001
                 return self._fail(e)
             self._send(*rsp)
@@ -65,7 +65,7 @@ def make_handler(api: Api):
             path = urlparse(self.path).path
             if path.startswith("/api/"):
                 try:
-                    rsp = api.handle(self.path)
+                    rsp = api.handle(self.path, headers=dict(self.headers.items()))
                 except Exception as e:                # noqa: BLE001
                     return self._fail(e)
                 return self._send(*rsp)
@@ -87,6 +87,8 @@ def make_handler(api: Api):
 
 
 def serve(store=None, host="127.0.0.1", port=8791, open_browser=False, verbose=False) -> int:
+    from . import runtime
+    runtime.rotate_logs_on_startup()
     if store is None:
         from adapters.multi_store import MultiStore
         store = MultiStore()

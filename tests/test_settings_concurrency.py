@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""settings.json 并发保存回归（BugTavern #86 发布前修复）。
+"""settings.json 并发保存回归。
 
 之前 /api/settings 并发 POST 会抢同一个 settings.json.tmp，出现 500 / 超时并丢字段。
 这里覆盖：① 真实 ThreadingHTTPServer 并发 160 次 POST 全部 200，且各字段都保留；
@@ -31,9 +31,19 @@ class _DummyStore:
     def __init__(self, settings):
         self.settings = settings
 
+    def refresh(self):
+        pass
+
+    def clear_cache(self):
+        pass
+
     def sync_agents_locale(self, locale, only_code=""):
         return {"locale": locale, "skipped_custom": False, "checked": 0,
                 "updated": [], "failed": []}
+
+    def actor_scope(self, actor):
+        import contextlib
+        return contextlib.nullcontext()
 
 
 def test_http_settings_posts_160_concurrent_no_500_no_lost_fields():
@@ -41,6 +51,10 @@ def test_http_settings_posts_160_concurrent_no_500_no_lost_fields():
         path = os.path.join(td, "settings.json")
         us = UserSettings(path)
         api = web_api.Api(_DummyStore(us))
+        # 先登录首个普通用户（成为系统管理员），并发写设置时带上会话 Cookie
+        _st, _body, _ct, hdr = api.post("/api/auth/login", {"name": "并发管理员"})
+        assert _st == 200, _body
+        cookie = hdr["Set-Cookie"].split(";")[0]
         ThreadingHTTPServer.allow_reuse_address = False
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(api))
         th = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -50,7 +64,7 @@ def test_http_settings_posts_160_concurrent_no_500_no_lost_fields():
         def post(body):
             req = urllib.request.Request(
                 base + "/api/settings", data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-                method="POST", headers={"Content-Type": "application/json"})
+                method="POST", headers={"Content-Type": "application/json", "Cookie": cookie})
             try:
                 with urllib.request.urlopen(req, timeout=15) as r:
                     return r.status, r.read().decode("utf-8", "replace")
@@ -64,7 +78,7 @@ def test_http_settings_posts_160_concurrent_no_500_no_lost_fields():
                 if i % 3 == 0:
                     return post({"ledger_template": "并发模板-%03d" % i})
                 if i % 3 == 1:
-                    return post({"user_name": "并发用户-%03d" % i})
+                    return post({"last_attach_dir": "D:\\attach-%03d" % i})
                 return post({"locale": ("zh-CN", "zh-TW", "en")[i % 3]})
 
             with ThreadPoolExecutor(max_workers=24) as ex:
@@ -80,10 +94,10 @@ def test_http_settings_posts_160_concurrent_no_500_no_lost_fields():
 
         final = UserSettings(path).load()
         assert final["ledger_template"].startswith("并发模板-")
-        assert final["user_name"].startswith("并发用户-")
+        assert final["last_attach_dir"].startswith("D:\\attach-")
         assert final["locale"] in ("zh-CN", "zh-TW", "en")
-        me = final["user_name"]
-        assert any(m["name"] == me and m["kind"] == "user" for m in final["members"])
+        assert final["user_name"] == "并发管理员"
+        assert any(m["name"] == "并发管理员" and m["kind"] == "user" for m in final["members"])
         # 原子替换后不应残留临时文件
         leftovers = [n for n in os.listdir(td) if n.endswith(".tmp")]
         assert leftovers == [], leftovers

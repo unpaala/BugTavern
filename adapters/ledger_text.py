@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """☆外部：AGENTS.md 注入块的三语文案（zh-CN / zh-TW / en）。
 
-台账 #86 续（2026-12-23 用户定）：内置注入模板、清单标题与规则说明随界面语言走。
+内置注入模板、清单标题与规则说明随界面语言走。
 这里只放文案；渲染 / 同步 / 字节级写回的逻辑在 `ledger_inject.py`。
 命令参数标志、状态码、优先级、占位符在三种语言里必须完全一致（由测试守着）。
-2026-12-23 复核：内置模板只在 shell 命令位置使用带引号变体（{code_q} / {owner_q}），
+内置模板只在 shell 命令位置使用带引号变体（{code_q} / {owner_q}），
 展示文本仍用 {code} / {owner} 原样；{shell_note} 只在便携形态渲染 PowerShell 调用运算符提示。
 """
 from __future__ import annotations
@@ -84,7 +84,7 @@ DEFAULT_TEMPLATES = {
 - Hard rules: events are append-only; attribution corrections go only through `bt reattribute`; never delete data on your own. API reference: `{api}`.""",
 }
 
-# 最旧一版内置默认模板（2026-12-23 增补之前）：只用于切语言同步时识别旧版自动生成的注入块，
+# 最旧一版内置默认模板：只用于切语言同步时识别旧版自动生成的注入块，
 # 不参与新注入 / 预览。旧块若被手改过则不会匹配，仍按手改保留原文。
 _OLDEST_DEFAULT_TEMPLATES = {
     'zh-CN': (
@@ -98,7 +98,7 @@ _OLDEST_DEFAULT_TEMPLATES = {
     ),
 }
 
-# 上一版内置默认模板（2026-12-23 增补之后、命令引用修复之前）：由当前默认模板还原
+# 上一版内置默认模板：由当前默认模板还原
 # 占位符（去掉 shell 提示与命令参数引号变体）。切语言同步时把它也当作可确认自动生成，
 # 旧版未手改块可安全升级；旧块被手改则仍按 manual_edit 保留原文。
 PREVIOUS_DEFAULT_TEMPLATES = {

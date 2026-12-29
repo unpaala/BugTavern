@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""☆外部：Microsoft Edge WebView2 运行时检测与经同意的按需安装（台账 #86，2026-12-22）。
+"""☆外部：Microsoft Edge WebView2 运行时检测与经同意的按需安装。
 
-口径：
-  · 桌面窗口启动前先查 WebView2 Runtime 是否已装（微软文档口径：注册表 pv 存在且 > 0.0.0.0；
-    per-machine 两处 + per-user 一处）；
-  · 没装时用**独立于 WebView2 的原生 Win32 对话框**（MessageBoxW）说明组件、发布方（Microsoft）、
-    官方下载地址、安装目的与「按当前用户安装、不请求管理员权限」；默认按钮是「否」；
-  · 用户明确同意（点「是」）之前**零下载、零安装**；拒绝或取消直接退出；
-  · 同意后只从微软官方 HTTPS 链接下载 Evergreen Bootstrapper；下载后复验最终 URL 仍是
-    HTTPS + 微软域名；用 Windows Authenticode（PowerShell Get-AuthenticodeSignature）校验
-    签名有效且签发者为 Microsoft Corporation；
-  · 以普通用户直接运行安装程序 `/silent /install`（微软文档：不提权 = 按用户安装；
-    绝不 runas / 静默提权）；完成后复检注册表，通过则自动继续；
-  · 断网 / 签名不符 / 安装失败 / 复检失败：原生对话框给「重试」与「取消（退出）」两个出口。
+说明：
+ · 桌面窗口启动前先查 WebView2 Runtime 是否已装（微软文档说明：注册表 pv 存在且 > 0.0.0.0；
+ per-machine 两处 + per-user 一处）；
+ · 没装时用**独立于 WebView2 的原生 Win32 对话框**（MessageBoxW）说明组件、发布方（Microsoft）、
+ 官方下载地址、安装目的与「按当前用户安装、不请求管理员权限」；默认按钮是「否」；
+ · 用户明确同意（点「是」）之前**零下载、零安装**；拒绝或取消直接退出；
+ · 同意后只从微软官方 HTTPS 链接下载 Evergreen Bootstrapper；下载后最终 URL 仍是
+ HTTPS + 微软域名；用 Windows Authenticode（PowerShell Get-AuthenticodeSignature）校验
+ 签名有效且签发者为 Microsoft Corporation；
+ · 以普通用户直接运行安装程序 `/silent /install`（微软文档：不提权 = 安装；
+ 绝不 runas / 静默提权）；完成后复检注册表，通过则自动继续；
+ · 断网 / 签名不符 / 安装失败 / 复检失败：原生对话框给「重试」与「取消（退出）」两个出口。
 本模块不依赖 pywebview（检测在导入 webview 之前做；提示是纯 user32）。
 """
 from __future__ import annotations
@@ -105,7 +105,7 @@ def _strings(locale) -> dict:
 
 
 def _append_log(msg: str) -> None:
-    """便携版把引导过程写用户目录 logs/webview2.log；任何失败都吞掉。"""
+    """便携版把引导过程写当前数据目录 `log/webview2.log`；任何失败都吞掉。"""
     try:
         from adapters import runtime
         if not runtime.is_frozen() and not os.environ.get("BT_WEBVIEW2_LOG"):
@@ -278,8 +278,8 @@ def ensure_runtime(locale=None, *, detect=None, prompt_consent=None, download=No
                    verify=None, install=None, prompt_fail=None, log=None) -> bool:
     """桌面窗口启动前调用：已装返回 True；没装则走「说明→同意→下载→校验→安装→复检」。
 
-    所有外部动作都可注入（测试用假实现模拟拒绝 / 断网 / 签名错 / 安装失败 / 成功复检），
-    默认使用真实实现。拒绝或取消返回 False（调用方退出，不继续开窗口）。
+ 所有外部动作都可注入（测试用假实现模拟拒绝 / 断网 / 签名错 / 安装失败 / 成功复检），
+ 默认使用真实实现。拒绝或取消返回 False（调用方退出，不继续开窗口）。
     """
     log = log or _append_log
     detect = detect or is_installed

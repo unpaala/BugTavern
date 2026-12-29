@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """CLI 参数契约：文档里写的写法必须真的能跑（只解析参数，不碰任何库）。
 
-2026-12-05 三个主力项目接入 BugTavern 时发现：`AGENT_API.md` 的示例
+三个主力项目接入 BugTavern 时发现：`AGENT_API.md` 的示例
 照抄下来会报「unrecognized arguments」—— 文档和 CLI 对不上，agent 按文档写必踩。
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ def test_project_import_accepts_name_flag():
 
 
 def test_member_command_parses():
-    """仓库成员：`bt member add/rm/ls -p 项目`（只能是用户池里已有的名字，台账 #84）。"""
+    """仓库成员：`bt member add/rm/ls -p 项目`。"""
     a = _parse(["member", "add", "张 三", "-p", "DemoApp"])
     assert (a.action, a.name, a.project) == ("add", "张 三", "DemoApp")
     assert _parse(["member", "ls", "-p", "DemoApp"]).action == "ls"
@@ -67,7 +67,7 @@ def test_member_command_parses():
 
 
 def test_user_command_parses():
-    """台账 #84：全局用户池 `bt user ls / add [--agent] / rm / rename --to / kind user|agent`。"""
+    """全局用户池 `bt user ls / add [--agent] / rm / rename --to / kind user|agent`。"""
     a = _parse(["user", "add", "Reviewer", "--agent"])
     assert (a.action, a.name, a.agent) == ("add", "Reviewer", True)
     b = _parse(["user", "add", "张三"])
@@ -98,7 +98,7 @@ def test_unknown_flags_still_rejected():
 
 
 def test_tag_type_rename_and_project_link_args():
-    """#14/#15：tag/type rename --to、project link/unlink --agents 都能解析。"""
+    """tag/type rename --to、project link/unlink --agents 都能解析。"""
     a = _parse(["tag", "rename", "旧", "--to", "新", "-p", "T"])
     assert (a.action, a.name, a.to) == ("rename", "旧", "新")
     b = _parse(["type", "rename", "旧", "--to", "新", "-p", "T"])
@@ -108,7 +108,7 @@ def test_tag_type_rename_and_project_link_args():
     assert _parse(["project", "unlink", "T"]).action == "unlink"
 
 
-# ---- 台账 BugTavern #24：正文写在选项之后也得认（2026-12-06）--------------------
+# ----正文写在选项之后也得认--------------------
 
 def test_comment_text_after_options():
     """`bt comment 12 -p X "改了啥"` 原来报 unrecognized arguments，现在要把正文拼回去。"""
@@ -134,12 +134,12 @@ def test_unknown_tokens_still_rejected_for_other_commands():
 
 
 def test_main_survives_none_streams():
-    """台账 #54 根因回归（2026-12-09 实测）。
+    """ 根因回归。
 
-    无控制台的进程（pythonw 启动器）拉起子进程、又没给它接 stdio 时，子进程里
-    sys.stdout / sys.stderr 是 None。main() 第一句就 .isatty() → AttributeError，
-    而 traceback 无处可写 → 新实例静默 rc=1：设置页点「重启」窗口就不回来。
-    流是 None 必须跳过，不能炸。
+ 无控制台的进程（pythonw 启动器）拉起子进程、又没给它接 stdio 时，子进程里
+ sys.stdout / sys.stderr 是 None。main 第一句就 .isatty → AttributeError，
+ 而 traceback 无处可写 → 新实例静默 rc=1：设置页点「重启」窗口就不回来。
+ 流是 None 必须跳过，不能炸。
     """
     from adapters import cli
 
@@ -253,14 +253,14 @@ def _run_all():
 
 
 def test_inbox_command_parses():
-    """#33：清遗留前先跑 bt inbox（列出最后一条是用户发言的未闭卡片）。"""
+    """清遗留前先跑 bt inbox（列出最后一条是用户发言的未闭卡片）。"""
     a = _parse(["inbox", "-p", "DemoApp"])
     assert a.project == "DemoApp"
     assert a.fn.__name__ == "cmd_inbox"
 
 
 def test_inbox_returns_cards_whose_last_event_is_from_someone_else():
-    """#33：最后一条事件不是自己写的 → 列出；自己写完的 → 不再列（不重复干活）。"""
+    """最后一条事件不是自己写的 → 列出；自己写完的 → 不再列（不重复干活）。"""
     import tempfile as _tf
     from adapters.multi_store import MultiStore
     from adapters.workspaces import Workspaces
@@ -286,7 +286,7 @@ def test_inbox_returns_cards_whose_last_event_is_from_someone_else():
 
 
 def test_read_and_unread_parse():
-    """#36：bt read / bt unread 的参数能解析（未读机制的 CLI 入口）。"""
+    """bt read / bt unread 的参数能解析（未读机制的 CLI 入口）。"""
     a = _parse(["read", "12", "-p", "BugTavern", "--at", "2026-12-06T10:00:00"])
     assert (a.id, a.project, a.at) == ("12", "BugTavern", "2026-12-06T10:00:00")
     b = _parse(["unread", "-p", "BugTavern", "--limit", "20"])
@@ -295,7 +295,7 @@ def test_read_and_unread_parse():
 
 
 def test_unread_events_filtering():
-    """#36：晚于读点、非自己写的才算未读；closed 卡不算。"""
+    """晚于读点、非自己写的才算未读；closed 卡不算。"""
     from adapters import read_state
     from core.projects.model import Project
     import tempfile as _tf

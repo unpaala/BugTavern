@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""2026-12-23 复核（#86 续）：命令引用含空格值 / 便携 PowerShell 调用运算符 / 旧块升级回归。
+"""命令引用含空格值 / 便携 PowerShell 调用运算符 / 旧块升级回归。
 
-Astra 复核发现：三语内置注入命令与成员提示词把含空格的 Bakery Row 原样插进 `-p Bakery Row`，
+三语内置注入命令与成员提示词把含空格的 Bakery Row 原样插进 `-p Bakery Row`，
 CLI 报 unrecognized arguments Row；便携版带引号 exe 路径在 PowerShell 里缺 `&` 报 UnexpectedToken。
 这里不碰真实数据：只用临时目录与纯渲染 / 同步函数。
 直接跑：python tests/test_shell_quoting.py
@@ -18,8 +18,11 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
+from _isolation import isolated_env                              # noqa: E402
 from adapters import ledger_inject, ledger_text                       # noqa: E402
 from adapters.cli import build_parser                                 # noqa: E402
 from core.locales import LOCALES                                      # noqa: E402
@@ -58,7 +61,7 @@ def test_builtin_template_quotes_commands_not_display_text():
     assert 'type ls -p "Bakery Row"' in none and 'tag ls -p "Bakery Row"' in none
     assert "-p Bakery Row" not in block and "--owner Big Boss" not in block
     assert "--as 你的名字" in block          # 无空格占位保持原样
-    # 三语都守同样的口径
+    # 三语都守同样的说明
     for loc, (head, owner_word) in {
             "zh-TW": ("## BugTavern 迭代台帳", "回報對象"),
             "en": ("## BugTavern iteration ledger", "report-to user is")}.items():
@@ -278,17 +281,26 @@ def test_public_docs_english_and_exported():
 
 def test_guide_fresh_repository():
     from pathlib import Path
-    with tempfile.TemporaryDirectory() as tmp:
-        data = Path(tmp)
-        (data / "settings.json").write_text('{"user_name":"Alex"}', encoding="utf8")
-        env = dict(os.environ, BT_DATA_DIR=tmp, PYTHONUTF8="1")
-        guide = (Path(ROOT) / "GUIDE.md").read_text(encoding="utf8")
-        commands = guide.split("## Try a card from a source checkout")[1].split("```powershell\n")[1].split("```")[0]
-        for line in commands.strip().splitlines():
-            assert line.startswith(".\\bt.cmd ")
-            subprocess.run([sys.executable, os.path.join(ROOT, "main.py"), *shlex.split(line)[1:]],
-                           cwd=tmp, env=env, check=True, capture_output=True, timeout=25)
-        assert (data / "weekly-report.md").stat().st_size > 0
+    repo_root = os.path.join(ROOT, "REPOSITORY")
+    repo_existed = os.path.exists(repo_root)
+    with isolated_env():
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            (data / "settings.json").write_text('{"user_name":"Alex"}', encoding="utf8")
+            repos = os.path.join(tmp, "repos")
+            os.makedirs(repos, exist_ok=True)
+            env = dict(os.environ, BT_DATA_DIR=tmp, BT_REPOSITORY_ROOT=repos,
+                       PYTHONUTF8="1")
+            guide = (Path(ROOT) / "GUIDE.md").read_text(encoding="utf8")
+            commands = guide.split("## Try a card from a source checkout")[1].split("```powershell\n")[1].split("```")[0]
+            for line in commands.strip().splitlines():
+                assert line.startswith(".\\bt.cmd ")
+                subprocess.run([sys.executable, os.path.join(ROOT, "main.py"), *shlex.split(line)[1:]],
+                               cwd=tmp, env=env, check=True, capture_output=True, timeout=25)
+            assert (data / "weekly-report.md").stat().st_size > 0
+            if not repo_existed:
+                assert not os.path.exists(repo_root), \
+                    "默认仓库父目录必须隔离到临时目录，不能在源码根生成 REPOSITORY"
 
 
 def test_api_examples_and_bundled_license():
@@ -302,7 +314,9 @@ def test_api_examples_and_bundled_license():
         request.return_value.__enter__.return_value.read.return_value = b"[]"
         exec(example, {})
         assert request.call_count == 1
-        assert "/api/feed?" in request.call_args.args[0]
+        arg = request.call_args.args[0]
+        url = getattr(arg, "full_url", arg)      # 例子用 Request 带 X-BT-Actor 身份头
+        assert "/api/feed?" in url
     lic = Path(ROOT) / "packaging/portable/licenses_extra/proxy-tools-LICENSE.txt"
     assert hashlib.sha256(lic.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == (
         "a428fb8a2e762af3eb0a6edbbb88e9b42ccfee80fd9b423958bcacf9b9abbfe4")

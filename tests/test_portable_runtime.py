@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""#86 便携版运行形态的纯函数测试：端口环境变量、源码/冻结的路径与命令。
+""" 便携版运行形态的纯函数测试：端口环境变量、源码/冻结的路径与命令。
 不启动真实 GUI、不写用户目录（只用临时目录）。
 """
 from __future__ import annotations
@@ -56,9 +56,11 @@ def test_user_logs_go_under_localappdata(monkeypatch=None):
     os.makedirs(td, exist_ok=True)
     try:
         os.environ["LOCALAPPDATA"] = td
-        assert runtime.user_dir() == os.path.join(td, "BugTavern")
-        assert runtime.restart_log_path() == os.path.join(td, "BugTavern", "restart.log")
-        assert runtime.restart_child_log_path() == os.path.join(td, "BugTavern", "restart_child.log")
+        assert runtime.user_dir() == os.path.join(td, "BugTavern", "BugTavern_System")
+        assert runtime.restart_log_path() == os.path.join(
+            td, "BugTavern", "BugTavern_System", "log", "restart.log")
+        assert runtime.restart_child_log_path() == os.path.join(
+            td, "BugTavern", "BugTavern_System", "log", "restart_child.log")
     finally:
         if old is None:
             os.environ.pop("LOCALAPPDATA", None)

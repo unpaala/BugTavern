@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""台账 #82（2026-12-20 用户）：closed 卡片标题文字改为灰色（暖调褐灰）。
+"""closed 卡片标题文字改为灰色（暖调褐灰）。
 
 卡片总览（台账）里 closed 行的标题置灰；周报「本周已结束」同理。
 这里做静态断言 + 对比度实测，保证：
-  1. 只有 closed 行拿到 row-closed / wk-closed，其它状态不受影响；
-  2. 颜色走 CSS 变量 --closed-ink，规则在 .row.unread 之后（避免被覆盖）；
-  3. 对主题底色（#100c09）、卡片、hover、选中行对比度都 ≥ 4.5（WCAG AA 正文）；
-  4. 明显比正常标题 --ink 暗。
+ 1. 只有 closed 行拿到 row-closed / wk-closed，其它状态不受影响；
+ 2. 颜色走 CSS 变量 --closed-ink，规则在 .row.unread 之后（避免被覆盖）；
+ 3. 对主题底色、卡片、hover、选中行对比度都 ≥ 4.5（WCAG AA 正文）；
+ 4. 明显比正常标题 --ink 暗。
 """
 import os
 import re

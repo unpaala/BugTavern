@@ -1,6 +1,6 @@
-/* BugTavern —— 奇幻小酒馆：深木底 · 琥珀烛光 · 牛皮纸 */
+/* BugTavern —— 奇幻小酒馆：深木底 · 琥珀烛光 · 牛皮纸*/
 :root{
-  color-scheme:dark;              /* 原生下拉 / 日期选择器跟酒馆深色走，别再闪白 */
+  color-scheme:dark;              /* 原生下拉 / 日期选择器跟酒馆深色走，别再闪白*/
   --bg:#100c09; --panel:#181310; --panel2:#211a14; --line:#33271d;
   --ink:#ece3d4; --muted:#a08d78; --amber:#e0a458; --amber2:#b9762c;
   --red:#d4674b; --green:#7fa86a; --blue:#7d9cc0; --purple:#a98ac4;
@@ -16,7 +16,7 @@ body{
 }
 h1,h2,h3,.brand{font-family:Georgia,"Songti SC","SimSun",serif;font-weight:600;letter-spacing:.02em}
 
-/* 顶栏 */
+/* 顶栏*/
 .top{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);
   background:#15100c;position:sticky;top:0;z-index:5}
 .brand{font-size:16px;color:var(--amber);display:flex;align-items:center;gap:7px}
@@ -37,24 +37,35 @@ input:focus,select:focus,textarea:focus{border-color:var(--amber2);outline:1px s
 select{color-scheme:dark}
 select option{background:#0d0a08;color:var(--ink)}
 
-/* 深色下拉：原生 select 的弹出层在 WebView2 里会闪白，这里用按钮 + 深色菜单替代 */
+/* 深色下拉：原生 select 的弹出层在 WebView2 里会闪白，这里用按钮 + 深色菜单替代*/
 .selwrap{position:relative;display:block;min-width:0}
 select.sel-native{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 .selbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
   min-height:31px;background:#0d0a08;border:1px solid var(--line);color:var(--ink);
   border-radius:0;padding:5px 8px;text-align:left;font:inherit}
 .selbtn:focus{border-color:var(--amber2);outline:1px solid var(--amber2)}
+/*下拉按钮里的当前值遇到很长的单词 / 仓库名也能换行，不撑破按钮*/
+.selbtn .seltxt{min-width:0;overflow-wrap:anywhere}
 .selbtn .caret{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;
   border-top:6px solid var(--muted);flex:none;margin-right:2px}
 .selmenu{position:fixed;left:0;top:0;z-index:40;
   background:var(--panel2);border:1px solid #4a3520;box-shadow:0 10px 26px #000a;
   max-height:240px;overflow:auto}
 .selmenu button{display:block;width:100%;text-align:left;background:transparent;border:0;
-  color:var(--ink);padding:6px 9px;font:inherit;cursor:pointer}
+  color:var(--ink);padding:6px 9px;font:inherit;cursor:pointer;overflow-wrap:anywhere}
 .selmenu button:hover,.selmenu button:focus{background:#2a1f15;color:var(--amber);outline:none}
 .selmenu button.on{background:#2a1f15;color:var(--amber)}
 .selmenu button[disabled]{color:#6b5d4d;cursor:default}
 input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(.75);cursor:pointer}
+/*
+ 三语一律由 .dueph 显示 yyyy/mm/dd / 键入草稿 / 已有值的斜杠格式；原生 date 分段整块透明（不按
+ WebView2 系统语言露「yyyy/mm/日」），仍承担点击分段、日历与 ISO 值的职责。*/
+.duewrap{position:relative;display:flex;align-items:center;width:100%}
+.duewrap input[type="date"]{width:100%}
+.duewrap .dueph{position:absolute;left:9px;top:50%;transform:translateY(-50%);pointer-events:none;
+  color:#8a7a68;font-size:12.5px;line-height:1;display:flex;align-items:center;white-space:nowrap}
+.dueph .on{color:#ffe0a0;background:#4b3721;box-shadow:0 0 0 1px #4b3721}
+.duewrap input[type="date"]::-webkit-datetime-edit{opacity:0}
 #q{width:240px}
 .switch{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:4px}
 button{cursor:pointer;font:inherit}
@@ -63,9 +74,9 @@ button.primary{background:var(--amber);color:#1a1008;border:none;border-radius:0
 button.primary:hover{filter:brightness(1.06)}
 button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:0;padding:6px 12px}
 
-/* ---------- 桌面壳（一体式标题栏，?shell=gui 时由 shell.js 加 body.shell） ---------- */
+/* ---------- 桌面壳（一体式标题栏，?shell=gui 时由 shell.js 加 body.shell） ----------*/
 body.shell{user-select:none;height:100vh;overflow:hidden;display:flex;flex-direction:column}
-/* —— 桌面壳：独立细条标题栏（2026-11-30 用户 1a）—— */
+/* —— 桌面壳：独立细条标题栏——*/
 #bt-titlebar{position:fixed;top:0;left:0;right:0;height:22px;z-index:60;
   display:flex;align-items:center;gap:6px;padding-left:10px;
   background:#15100c;border-bottom:1px solid var(--line);cursor:default;user-select:none;
@@ -82,13 +93,13 @@ body.shell .brand{cursor:default}
 
 body.shell .wrap{flex:1;height:auto;min-height:0}
 
-/* 台账 #78：代码更新提示条 —— 顶栏上方一条常驻横幅（不是弹窗，不挡操作；点了才重启 / 刷新） */
+/*代码更新提示条 —— 顶栏上方一条常驻横幅（不是弹窗，不挡操作；点了才重启 / 刷新）*/
 .codebar{display:flex;align-items:center;gap:10px;height:32px;padding:0 14px;font-size:12.5px;
   background:#3a2a12;color:#f3d9a8;border-bottom:1px solid #6b4e22}
 body:not(.shell) .codebar{position:sticky;top:0;z-index:6}
 body.shell .codebar{flex:none}
 /* 网页版：整页高度是写死的（100vh − 49px），多出这条横幅要跟着扣，别把页面撑出滚动条
-   （实测 .top 高 50.5px + 横幅 32px = 82.5px，取 83 差半像素不会出滚动条） */
+ （实测 .top 高 50.5px + 横幅 32px = 82.5px，取 83 差半像素不会出滚动条）*/
 body.has-codebar:not(.shell) .top{top:32px}
 body.has-codebar:not(.shell) .wrap{height:calc(100vh - 83px)}
 .codebar .msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -98,24 +109,24 @@ body.has-codebar:not(.shell) .wrap{height:calc(100vh - 83px)}
 .codebar button:focus-visible{outline:2px solid #f3d9a8;outline-offset:1px}
 .brand .mark{color:var(--ink)}
 .winbtns{display:flex;align-self:stretch;margin-left:2px}
-.winbtns button{width:38px;   /* 标题栏按钮统一 38px 宽（2026-11-30） */border:0;background:transparent;color:var(--muted);font:400 13px/1 "Segoe UI",sans-serif;
+.winbtns button{width:38px;   /* 标题栏按钮统一 38px 宽*/border:0;background:transparent;color:var(--muted);font:400 13px/1 "Segoe UI",sans-serif;
   display:flex;align-items:center;justify-content:center;cursor:pointer;
-  border-radius:8px;                     /* 与全局 button 一致：8px 圆角 */
+  border-radius:8px;                     /* 与全局 button 一致：8px 圆角*/
   transition:background-color .08s linear,color .08s linear}
 .winbtns button:hover{background:#2a2218;color:var(--ink)}
 .winbtns button.x:hover{background:#b8342a;color:#fff}
 body.shell-max{padding:6px 6px 0}
 body.shell-max .top{margin:0}
-/* 台账 #38：最大化时隐藏拉伸把手（无边框窗口的贴边拉伸） */
+/*最大化时隐藏拉伸把手（无边框窗口的贴边拉伸）*/
 body.shell-max .bt-grip{display:none}
 
-/* #10：详情改成右侧浮层，台账行不再被挤窄（只被遮住右半，标题不消失） */
+/*详情改成右侧浮层，台账行不再被挤窄（只被遮住右半，标题不消失）*/
 .wrap{display:grid;grid-template-columns:190px minmax(0,1fr) 0;height:calc(100vh - 49px);position:relative}
 .foot{position:sticky;bottom:0;padding:8px 14px;color:var(--muted);font-size:12px;
   background:#15100c;border-top:1px solid var(--line)}
 .side{border-right:1px solid var(--line);padding:12px 10px;overflow:auto;background:#14100c;
   display:flex;flex-direction:column}
-/* 台账 #32：状态 + 设置整体钉在左下角，与项目列表分开 */
+/*状态 + 设置整体钉在左下角，与项目列表分开*/
 .side-bottom{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
 .side-bottom h3{margin-top:2px}
 .side h3{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin:14px 6px 6px;
@@ -128,7 +139,7 @@ body.shell-max .bt-grip{display:none}
 .filterbar .fb{color:var(--muted);background:#1e1712;border:1px solid var(--line);border-radius:0;
   padding:1px 9px}
 .filterbar .fb:last-child{color:var(--amber);border-color:#4a3520}
-/* 台账 #32：标签条 —— 列表上方横向一排（筛选之下、列标题之上） */
+/*标签条 —— 列表上方横向一排（筛选之下、列标题之上）*/
 .tagbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 14px;
   border-bottom:1px solid var(--line);background:#130f0c;font-size:12px}
 .tagbar[hidden]{display:none}
@@ -144,7 +155,7 @@ body.shell-max .bt-grip{display:none}
   font-size:12px;line-height:1;padding:0 1px;cursor:pointer;opacity:0}
 .tagbar-items .it:hover .rmtag{opacity:.8}
 .tagbar-items .it .rmtag:hover{opacity:1;color:#e0655a}
-.row.on{background:#221910;border-left:3px solid var(--amber)}
+.row.on{background:#211a14}
 .empty{padding:56px 24px;text-align:center;color:var(--muted)}
 .empty .et{font-family:Georgia,"Songti SC",serif;font-size:16px;color:#d8c9b2;margin-bottom:6px}
 .empty .es{font-size:12.5px;margin-bottom:16px}
@@ -169,11 +180,21 @@ body.shell-max .bt-grip{display:none}
 .colhead{position:sticky;top:0;background:#15100c;border-bottom:1px solid var(--line);
   font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;z-index:2}
 .row{border-bottom:1px solid #241a12;cursor:pointer}
-/* 台账 #69（2026-12-11 性能基准）：行滚出视口就跳过布局/绘制。实测 1000 行首屏
-   144ms → 21ms、5000 行 706ms → 87ms；行高固定约 40px，滚动条不会跳。 */
-#rows .row,#mineRows .row{content-visibility:auto;contain-intrinsic-size:auto 40px}
-/* 台账 #70（2026-12-12）：新建卡等小虫到齐再占位。0 高度进场，避免插入瞬间
-   把下面的卡片挤一下，也避免 FLIP 抓到 61px 的中间布局把整列按歪。 */
+/*行滚出视口就跳过布局/绘制。实测 1000 行首屏
+ 144ms → 21ms、5000 行 706ms → 87ms；行高固定约 40px，滚动条不会跳。
+contain-intrinsic-size 写的是**内容盒**高 —— 原来写 40px，
+ 跳过的离屏行按 40 + 内边距 20 + 边线 0.67 = 60.67px 排，跟真实行高 40.17px 差 20.5px：
+ 滚到它们时行高再缩回 40.17，长列表滚动时内容会跳、scrollHeight 也跟着变（120 行实测 6416 → 4919）。
+ 改成标题行的 line-height 19.5px 后，离屏行 / 刚重建的行都是 40.17px，和真实行高一致，
+ 行移动动画按行高推算新位置也不再被离屏行的假行高带偏。*/
+#rows .row,#mineRows .row{content-visibility:auto;contain-intrinsic-size:auto 19.5px}
+/*在飞的行（跟滚窗口里的位移动画行）加 .row-warm 提前解开 content-visibility 跳过。
+ 不预热的话，content-visibility:auto 的离屏行挂着 WAAPI 动画时，每帧动画 tick 的样式失效都会让它解锁 / 回收一次
+ —— 跟滚 rAF 里写 scrollTop 被逼出一次整页布局（实测 4~8ms），生命周期再补一次。跟滚结束 / 被用户接管 / 被新重建
+ 顶掉 140ms 后撤掉这个类，离屏行照旧跳过布局。*/
+#rows .row.row-warm,#mineRows .row.row-warm{content-visibility:visible}
+/*新建卡等小虫到齐再占位。0 高度进场，避免插入瞬间
+ 把下面的卡片挤一下，也避免 FLIP 抓到 61px 的中间布局把整列按歪。*/
 #rows .row.row-wait{height:0!important;min-height:0!important;padding-top:0!important;
   padding-bottom:0!important;border-bottom-width:0!important;overflow:hidden;opacity:0;
   pointer-events:none}
@@ -190,15 +211,15 @@ body.shell-max .bt-grip{display:none}
 .row .tag{font-size:10.5px;color:#d6b04a;background:#241b12;border:1px solid #3d2d1c;
   padding:0 5px;cursor:pointer}
 .row .tag:hover{color:#ffe0a0;border-color:#6a4a22}
-/* #9：卡片类型作为置顶「标签」显示在行内标签第一位（不可点击筛选） */
+/*卡片类型作为置顶「标签」显示在行内标签第一位（不可点击筛选）*/
 .row .kindtag{font-size:10.5px;color:#ffd98a;background:#2f2113;border:1px solid #6a4a22;
   padding:1px 7px;white-space:nowrap}
-/* #8：设置里可拖动排序的清单 chip */
+/*设置里可拖动排序的清单 chip*/
 .typechip[draggable="true"]{cursor:grab}
 .typechip.dragging{opacity:.45;border-style:dashed}
 .empty{padding:60px;text-align:center;color:var(--muted)}
 
-/* 徽章 */
+/* 徽章*/
 .chip{display:inline-block;padding:1px 7px;border-radius:0;font-size:11px;border:1px solid var(--line);
   color:var(--muted);text-align:center;min-width:34px}
 .p0{color:#ffd9cf;background:#5b2418;border-color:#8a3a28}
@@ -207,13 +228,13 @@ body.shell-max .bt-grip{display:none}
 .p3{color:#c5cdd4;background:#242424;border-color:#3a3a3a}
 .st{display:inline-block;padding:1px 7px;border-radius:0;font-size:11.5px;
   border-left:3px solid transparent}
-/* 4 状态配色（2026-11-30）：左侧一道色条，扁平、无底纹 */
+/* 4 状态配色：左侧一道色条，扁平、无底纹*/
 .st-new{color:#d9c8ad;border-left-color:#c9a227}
 .st-in_progress{color:#a9d6b7;border-left-color:#4f9e6d}
 .st-blocked{color:#f0b3a8;border-left-color:#b8544a}
 .st-closed{color:#8f8a80;border-left-color:#5a554d}
 
-/* 详情 */
+/* 详情*/
 .detail{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px;position:relative}
 .detail .x{position:absolute;right:10px;top:8px;background:none;border:none;color:var(--muted);font-size:20px}
 .detail h2{font-size:15px;margin:0 26px 4px 0;line-height:1.35}
@@ -236,7 +257,7 @@ body.shell-max .bt-grip{display:none}
 .editgrid label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted);min-width:0}
 .editgrid .savebtn{grid-column:1 / -1;width:100%;padding:7px;margin-top:4px}
 
-/* 周报 */
+/* 周报*/
 #weekBox{padding:18px 20px;max-width:1000px}
 .kpis{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 18px}
 .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:0;padding:10px 16px;min-width:96px}
@@ -247,7 +268,7 @@ body.shell-max .bt-grip{display:none}
 .wk-sec ul{margin:0;padding-left:18px}
 .wk-sec li{margin:3px 0;font-size:12.5px}
 
-/* 弹层：小窗高度随窗口高度缩放，底部留出间距；内容超出时小窗内滚动（滚轮 / 滚动条） */
+/* 弹层：小窗高度随窗口高度缩放，底部留出间距；内容超出时小窗内滚动（滚轮 / 滚动条）*/
 .modal{--modal-top:max(28px,5vh);--modal-bottom:max(24px,8vh);
   position:fixed;inset:0;background:#0009;display:flex;align-items:flex-start;justify-content:center;
   padding:var(--modal-top) 16px var(--modal-bottom);z-index:20;backdrop-filter:blur(2px)}
@@ -256,6 +277,17 @@ body.shell-max .bt-grip{display:none}
   background:var(--panel);border:1px solid #3d2d1f;border-radius:0;padding:20px;
   }
 .sheet h2{margin:0 0 14px;color:var(--amber);font-size:17px}
+/*新建卡片弹窗 —— 标题与底部按钮固定，只有中间内容滚动*/
+#form.sheet{display:flex;flex-direction:column;overflow:hidden;padding:0}
+#form.sheet > h2{flex:none;margin:0;padding:20px 20px 12px}
+#form.sheet > .sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 4px}
+#form.sheet > .actions{flex:none;margin:0;padding:12px 20px 20px;border-top:1px solid var(--line);background:var(--panel)}
+/*仓库设置等弹窗同样固定标题与底部按钮，只有中间 .sheet-body 滚动*/
+.sheet.sheet-fixed{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.sheet.sheet-fixed > h2{flex:none;margin:0;padding:20px 20px 12px}
+.sheet.sheet-fixed > .sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 20px 4px}
+.sheet.sheet-fixed > .actions{flex:none;margin:0;padding:12px 20px 20px;border-top:1px solid var(--line);background:var(--panel)}
+.pathpreview{color:var(--amber);word-break:break-all}
 .sheet label{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12px;color:var(--muted)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
@@ -264,7 +296,7 @@ body.shell-max .bt-grip{display:none}
   color:#f0dfc4;padding:8px 14px;border-radius:0;z-index:30;font-size:12.5px}
 .toast.err{border-color:#7a3327;color:#f5c3b6}
 
-/* ---------- 更新（Redmine journal 那种：文字 + 贴图） ---------- */
+/* ---------- 更新（Redmine journal 那种：文字 + 贴图） ----------*/
 .hint{color:#7d6d5c;font-size:11px;font-weight:400;letter-spacing:0}
 .row2{display:flex;gap:6px;align-items:center}
 .row2 input{flex:1;min-width:0}
@@ -276,7 +308,7 @@ body.shell-max .bt-grip{display:none}
 .composer .cact{display:flex;align-items:center;gap:8px;margin-top:6px}
 .composer .grow{flex:1}
 .newcomposer{margin:10px 0 2px}
-/* #13/#17 记一条的选项区：三个选项一行，每个仍左名右控件 */
+/* / 记一条的选项区：三个选项一行，每个仍左名右控件*/
 .optrows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 2px}
 .optrows .upf{display:flex;flex-direction:row;align-items:center;gap:6px;min-width:0}
 .optrows .upk{flex:none;width:42px;color:#8a7a68;font-size:11px;letter-spacing:.04em}
@@ -284,13 +316,13 @@ body.shell-max .bt-grip{display:none}
 .optrows .upv select,.optrows .upv input{width:100%}
 .optrows .upv .selbtn{min-height:29px;padding:4px 7px}
 .optrows .upv input{padding:4px 8px;font-size:12.5px}
-/* #19 项目设置里的 左名右控件 两栏（项目名字 / 短别名） */
+/* 项目设置里的 左名右控件 两栏（项目名字 / 短别名）*/
 .kvrows{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 2px}
 .kvrows .upf{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0}
 .kvrows .upk{flex:none;width:56px;color:#8a7a68;font-size:11px;letter-spacing:.04em}
 .kvrows .upv{flex:1;min-width:0;display:block}
 .kvrows .upv input{width:100%;padding:4px 8px;font-size:12.5px}
-/* #22/#23 可折叠设置块：点标题展开 / 收起，样式与详情模块标题一致 */
+/* / 可折叠设置块：点标题展开 / 收起，样式与详情模块标题一致*/
 .foldsec{border:1px solid var(--line);background:#15100c;margin:10px 0 2px}
 .foldsec .foldhead{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;
   color:var(--amber);font:inherit;font-size:12px;letter-spacing:.05em;padding:8px 10px;
@@ -313,54 +345,63 @@ body.shell-max .bt-grip{display:none}
 .pend .pf .px{background:none;border:none;color:#a08d78;font-size:14px;line-height:1;padding:0 2px}
 .pend .pf .px:hover{color:var(--red)}
 
-/* 时间线上的更新条目 */
+/* 时间线上的更新条目*/
 .tl .e-comment{background:#191410;border:1px solid #2b2118;border-left:2px solid var(--amber2);
-  padding:8px 10px;margin:10px 0}
-.tl .e-comment .cmt-text{white-space:pre-wrap;line-height:1.6;color:#e6dbc9}
+  padding:8px 10px;margin:10px 0;min-width:0;max-width:100%}
+/*记录正文里的长路径 / 长连续字符 / 行内代码 / 附件名也必须在框内换行
+ （overflow-wrap:anywhere，继承到 b / i / code / a / 标题 / 列表项），完整内容保留；
+ 不靠 overflow-x:hidden 掩盖 —— 时间线 scrollWidth 必须等于 clientWidth。*/
+.tl .e{overflow-wrap:anywhere}
+.tl .e-comment .cmt-text{white-space:pre-wrap;line-height:1.6;color:#e6dbc9;
+  overflow-wrap:anywhere;min-width:0;max-width:100%}
 .tl .e time{margin-bottom:2px}
-.att-wrap{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-.att{display:block;border:1px solid #3a2c1e;line-height:0;padding:0;background:none;cursor:zoom-in}
-.att-img{max-width:150px;max-height:120px;object-fit:cover;display:block}
+.tlscroll .tl{min-width:0;max-width:100%}
+.att-wrap{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;min-width:0;max-width:100%}
+.att{display:block;border:1px solid #3a2c1e;line-height:0;padding:0;background:none;cursor:zoom-in;
+  max-width:min(152px,100%)}
+/*窄容器里缩略图随 .att 内容宽等比缩小（桌面仍封顶 150px 图 + 2px 边框），
+ 不裁切（contain）、不靠 overflow:hidden 掩盖；data 属性与点击看原图不变。*/
+.att-img{max-width:100%;max-height:120px;object-fit:contain;display:block}
 .att-file{display:inline-block;border:1px solid #3a2c1e;background:#1d1611;padding:4px 8px;
-  color:#dccdb6;font-size:11.5px;text-decoration:none}
+  color:#dccdb6;font-size:11.5px;text-decoration:none;max-width:100%;overflow-wrap:anywhere}
 .att-file:hover{border-color:var(--amber2);color:var(--amber)}
 .meta .iid{font-family:ui-monospace,Consolas,monospace;color:#c9b79a}
 
-/* 标签：项目清单 + 条目勾选（放最后，压过 .sheet label 的竖排规则） */
+/* 标签：项目清单 + 条目勾选（放最后，压过 .sheet label 的竖排规则）；
+与卡片类型一致，点击切换高亮的可多选 chip，不再用复选框*/
 .tagfield{margin:10px 0 4px}
 .tagfield .k{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;
   margin-bottom:5px;display:flex;align-items:center;gap:6px}
 .tagpick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.tagpick label{display:inline-flex;flex-direction:row;align-items:center;gap:4px;margin:0;
-  font-size:12px;color:#d8c9b2;background:#1d1611;border:1px solid var(--line);
-  padding:2px 8px;cursor:pointer}
-.tagpick input[type=checkbox]{accent-color:var(--amber);width:auto;padding:0;margin:0;
-  border:0;background:none}
-.tagpick input:focus{outline:none}
+.tagpick .typechip{display:inline-flex;align-items:center;gap:5px;background:#1d1611;
+  border:1px solid var(--line);color:#d8c9b2;padding:2px 9px;font-size:12px;cursor:pointer;
+  border-radius:0;font:inherit}
+.tagpick .typechip:hover{border-color:var(--amber2);color:var(--amber)}
+.tagpick .typechip.on{background:#2f2113;border-color:var(--amber2);color:var(--amber)}
 
 
-/* ============================================================================
-   2026-12-02 简洁版式（借 Claude Desktop「Code」页那种克制分层，不照抄）
-   · 只学：分组卡片 / 灰度层次 / 强调色收敛 / 更松的行距
-   · 不加：agent 上下文、token 占用、连接器、模型选择器 —— BugTavern 没有这些概念
-   · 仍然保持用户的扁平口径：border-radius:0、无渐变、无阴影
-   ==========================================================================*/
+/*
+ 简洁版式（借 Claude Desktop「Code」页那种克制分层，不照抄）
+ · 只学：分组卡片 / 灰度层次 / 强调色收敛 / 更松的行距
+ · 不加：agent 上下文、token 占用、连接器、模型选择器 —— BugTavern 没有这些概念
+ · 仍然保持用户的扁平说明：border-radius:0、无渐变、无阴影
+*/
 :root{
-  --line:#2b211a;         /* 分隔线更淡 */
+  --line:#2b211a;         /* 分隔线更淡*/
   --line2:#3a2c21;
   --card:#14100d;
   --ink2:#cdbfa9;
-  /* 台账 #82：closed 卡片标题色 —— 暖调低饱和褐灰，对 --bg/#100c09 对比度 5.11:1、
-     对选中行 #1b1511 仍 4.75:1（AA 正文 ≥4.5），比正常标题 --ink 暗一档但不糊。 */
+  /*closed 卡片标题色 —— 暖调低饱和褐灰，对 --bg/c09 对比度 5.11:1、
+ 对选中行 #1b1511 仍 4.75:1（AA 正文 ≥4.5），比正常标题 --ink 暗一档但不糊。*/
   --closed-ink:#8d8172;
 }
 
-/* 顶栏：只留必要控件，搜索框退成轻量输入 */
+/* 顶栏：只留必要控件，搜索框退成轻量输入*/
 .top{padding:9px 16px;gap:10px}
 .brand .sub{font-size:10.5px;letter-spacing:.08em}
 #q{width:220px;background:transparent}
 #q:focus{background:#0d0a08}
-/* 台账 #52：搜索栏清空按钮（有字才显示） */
+/*搜索栏清空按钮（有字才显示）*/
 .qwrap{position:relative;display:inline-flex;align-items:center}
 .qwrap #q{padding-right:24px}
 .qclear{position:absolute;right:5px;width:18px;height:18px;border:0;border-radius:50%;
@@ -369,7 +410,7 @@ body.shell-max .bt-grip{display:none}
 .qclear:hover{background:rgba(255,255,255,.08);color:var(--text,#e8dcc8)}
 .switch{font-size:11.5px}
 
-/* 筛选摘要：一行灰字 + 右侧计数，不再是彩色小块堆 */
+/* 筛选摘要：一行灰字 + 右侧计数，不再是彩色小块堆*/
 .filterbar{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
   background:transparent;border-bottom:1px solid var(--line);padding:9px 16px;font-size:12px}
 .filterbar .fb{background:none;border:0;padding:0;color:#7d6d5c}
@@ -377,16 +418,16 @@ body.shell-max .bt-grip{display:none}
 .filterbar .fb.on{color:var(--ink2)}
 .filterbar .fb-n{margin-left:auto;color:var(--amber);font-variant-numeric:tabular-nums}
 
-/* 列表：表头更淡、行更松、hover 更轻 */
+/* 列表：表头更淡、行更松、hover 更轻*/
 .colhead{padding:7px 16px;background:transparent;border-bottom:1px solid var(--line);
   font-size:10.5px;letter-spacing:.12em;color:#7d6d5c}
 .row{padding:10px 16px;border-bottom:1px solid #221a14}
 .row:hover{background:#171310}
-.row.on{background:#1b1511;border-left:2px solid var(--amber);padding-left:14px}
+.row.on{background:#211a14}
 .row .id{color:#9b8b76;font-size:11.5px}
 .row .own{color:#8a7a68}
 
-/* 优先级 / 状态：去掉满底色块，只留一道细色条 + 文字色 */
+/* 优先级 / 状态：去掉满底色块，只留一道细色条 + 文字色*/
 .chip{background:none;border:0;border-left:2px solid transparent;padding:0 0 0 6px;
   min-width:26px;text-align:left;color:var(--muted);font-variant-numeric:tabular-nums}
 .p0{color:#e58573;border-left-color:#b8452f}
@@ -399,14 +440,14 @@ body.shell-max .bt-grip{display:none}
 .st-blocked{color:#e2a298;border-left-color:#a34a3f}
 .st-closed{color:#8b857c;border-left-color:#4d4842}
 
-/* 底部状态条（#30：背景不透明 —— 小窗下列表行会从它底下滚过，透明就糊在一起了） */
+/* 底部状态条*/
 .foot{display:flex;align-items:center;gap:10px;padding:7px 16px;font-size:11.5px;
   background:#15100c;border-top:1px solid var(--line);color:#7d6d5c}
 .foot b{color:var(--ink2);font-weight:600}
 .foot .kbd{margin-left:auto;color:#6b5d4d}
 .foot .kbd b{color:#9b8b76}
 
-/* 详情：顶部头信息 + 下面一组卡片；浮层盖在台账右侧 */
+/* 详情：顶部头信息 + 下面一组卡片；浮层盖在台账右侧*/
 .detail{padding:0;background:#120e0b;position:absolute;top:0;right:0;bottom:0;width:430px;
   z-index:6;border-left:1px solid var(--line);box-shadow:-14px 0 28px rgba(0,0,0,.4)}
 .detail .x{position:absolute;right:6px;top:5px;z-index:2;line-height:20px;padding:0 4px}
@@ -414,9 +455,10 @@ body.shell-max .bt-grip{display:none}
   color:var(--muted);font-size:17px;line-height:20px;cursor:pointer;padding:0 6px}
 .detail .xwide:hover{color:var(--ink)}
 .detail .xwide.on{color:var(--amber)}
-/* 台账 #74：详情加宽到两倍；模块上下高度由 flex 比例决定，不变 */
+/*详情加宽到两倍；模块上下高度由 flex 比例决定，不变*/
 .detail.wide{width:860px;max-width:calc(100vw - 210px)}
-.detail.wide .upgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+/*更新卡表单列数不再随 .wide 瞬间切四列，
+ 改由下面的容器宽度自适应规则按实际可用宽度决定（2/3/4 列）。*/
 .dhead{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
 .dhead h2{font-size:15px;margin:0 60px 8px 0;line-height:1.4;color:var(--ink)}
 .dhead h2 .did{font-size:11px;color:#8a7a68;font-weight:400;margin-right:7px;
@@ -457,20 +499,20 @@ body.shell-max .bt-grip{display:none}
 .card .field:last-child{margin-bottom:0}
 .card .field .v{color:var(--ink2);line-height:1.65}
 
-/* 属性卡：三列 + 右对齐保存 */
+/* 属性卡：三列 + 右对齐保存*/
 .editgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end;margin:0}
 .editgrid label{font-size:10.5px;letter-spacing:.08em;color:#8a7a68}
 .editgrid .savebtn{grid-column:1 / -1;justify-self:end;width:auto;padding:5px 14px;margin-top:2px}
 .card .tagfield{margin:12px 0 0}
 
-/* 进展卡：输入框嵌在卡里，不再自带外框 */
+/* 进展卡：输入框嵌在卡里，不再自带外框*/
 .card .composer{border:0;background:transparent;padding:0;margin:0}
 .card .composer textarea{width:100%;border:1px solid var(--line);background:#0d0a08;
   padding:9px 10px;min-height:62px;line-height:1.55}
 .card .composer .cact{padding:0;margin-top:8px}
 .card .composer .pick{border:0;padding:2px 0;color:#8a7a68}
 
-/* 时间线：分离线分隔，不用左侧竖线 */
+/* 时间线：分离线分隔，不用左侧竖线*/
 .tl{margin:0;border-left:0;padding-left:0}
 .tl .e{padding:9px 0;margin:0;border-top:1px solid #201811;color:var(--ink2);line-height:1.6}
 .tl .e:first-child{border-top:0;padding-top:2px}
@@ -479,7 +521,7 @@ body.shell-max .bt-grip{display:none}
   padding:10px 12px;margin:10px 0}
 .tl .e-comment:first-child{margin-top:2px}
 
-/* 卡片分轻重：描述=主内容，属性=弱信息 */
+/* 卡片分轻重：描述=主内容，属性=弱信息*/
 .card.main{border-color:var(--line2)}
 .card.main > .ct{color:#a08d78}
 .card.main .cb .field .v{color:#e3d7c4;font-size:12.5px;line-height:1.7}
@@ -487,42 +529,51 @@ body.shell-max .bt-grip{display:none}
 .card.weak > .ct{color:#6b5d4d}
 .card.weak .cb{padding:10px 12px}
 
-/* 状态变更：先说明再列按钮，避免和顶部当前状态混淆 */
+/* 状态变更：先说明再列按钮，避免和顶部当前状态混淆*/
 .mvlabel{color:#6b5d4d;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
   margin-right:4px;align-self:center}
 
-/* 时间线折叠 */
+/* 时间线折叠*/
 .tl-more{display:block;width:100%;margin-top:8px;background:transparent;
   border:1px dashed #2b211a;color:#8a7a68;padding:6px;font-size:11.5px}
 .tl-more:hover{border-color:var(--line2);color:var(--ink2)}
 
-/* 筛选条：可清除 */
+/* 筛选条：可清除*/
 .filterbar .clear{margin-left:8px;background:none;border:1px solid var(--line);
   color:#8a7a68;padding:1px 8px;font-size:11px}
 .filterbar .clear:hover{border-color:var(--line2);color:var(--ink2)}
 
-/* 压缩空状态 */
+/* 压缩空状态*/
 .card .composer textarea{min-height:54px}
 .tagpick .hint,.card .hint{font-size:10.5px}
 
-/* 属性卡紧凑态：一行键值，点「编辑」才展开表单 */
+/* 属性卡紧凑态：一行键值，点「编辑」才展开表单*/
 .kv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:11.5px;color:#7d6d5c}
 .kv b{color:var(--ink2);font-weight:600}
 .kv .pmark{border:0;padding:0}
 .linkbtn{background:none;border:0;color:#8a7a68;padding:0;font-size:10.5px;
   text-decoration:underline;text-underline-offset:2px;text-transform:none;letter-spacing:0}
 .linkbtn:hover{color:var(--amber)}
-/* 状态流转：第一个动作给一点强调，其余次要 */
+/* 状态流转：第一个动作给一点强调，其余次要*/
 .moves button.act{border-color:#4a3520;color:#d8c3a0}
 .moves button.act:hover{border-color:var(--amber2);color:var(--amber)}
 
-/* ---------- 周报页：与台账同一套克制版式 ---------- */
+/* ---------- 周报页：与台账同一套克制版式 ----------*/
 #weekBox{padding:0;max-width:none}
 .wk-head{display:flex;align-items:baseline;gap:12px;padding:16px 20px 10px;border-bottom:1px solid var(--line)}
 .wk-head h2{font-size:16px;margin:0;color:var(--ink);font-weight:600}
 .wk-head .range{color:#8a7a68;font-family:ui-monospace,Consolas,monospace;
   font-size:12px;font-weight:400;letter-spacing:0}
 .wk-sub{margin-left:auto;color:#7d6d5c;font-size:11.5px}
+/*周报页头的时间段选择（默认本周，可手动选起止）*/
+.wk-head{flex-wrap:wrap;row-gap:8px}
+.wk-head h2 .wk-custom{color:#c9a876;border-left-color:#3d2d1c;margin-left:8px;font-weight:400}
+.wk-range{display:flex;align-items:center;gap:6px}
+.wk-range .wkin{font-size:12px;padding:3px 6px;color:#d8c9b2;background:#0f0c09;border:1px solid var(--line);
+  color-scheme:dark}
+.wk-range .wkin:focus{border-color:var(--amber2);outline:1px solid var(--amber2);outline-offset:0}
+.wk-range .sep{color:#7d6d5c;font-size:12px}
+.wk-range button.ghost{font-size:11.5px;padding:3px 10px}
 .wk-stats{display:flex;flex-wrap:wrap;gap:2px 24px;padding:12px 20px;border-bottom:1px solid var(--line)}
 .wk-stat{display:flex;align-items:baseline;gap:7px;color:#8a7a68;font-size:11.5px}
 .wk-stat b{color:var(--amber);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -538,8 +589,8 @@ body.shell-max .bt-grip{display:none}
 .kv.wide{gap:8px 20px}
 .ct .sttag{color:#6b5d4d;font-size:10px;letter-spacing:.08em;border-left:1px solid #2b211a;padding-left:8px}
 
-/* ---------- 2026-12-03：项目设置 / 深色对话框 / 内置看图 ---------- */
-/* 项目行右侧齿轮：平时淡，hover / 选中时亮 */
+/* ---------- 项目设置 / 深色对话框 / 内置看图 ----------*/
+/* 项目行右侧齿轮：平时淡，hover / 选中时亮*/
 .plist .it .pgear{margin-left:2px;border:0;background:transparent;color:#7d6d5c;
   padding:1px;cursor:pointer;display:flex;align-items:center;flex:none;opacity:.35}
 .plist .it:hover .pgear,.plist .it.on .pgear{opacity:.9}
@@ -555,7 +606,7 @@ button.primary.danger{background:#b8544a;color:#fff}
 .setkv b{font-family:ui-monospace,Consolas,monospace;font-size:11px;word-break:break-all}
 input[readonly]{color:#8a7a68}
 
-/* 通用深色对话框：替代 WebView2 原生 prompt / confirm */
+/* 通用深色对话框：替代 WebView2 原生 prompt / confirm*/
 .modal.dlg{align-items:center;background:#000b;z-index:80}
 .dlg-sheet{width:min(400px,100%);padding:18px 20px;border-color:#4a3520}
 .dlg-sheet h2{margin:0 0 8px;font-size:15px}
@@ -564,7 +615,7 @@ input[readonly]{color:#8a7a68}
 .dlg-sheet input{width:100%}
 .dlg-sheet .actions{margin-top:16px}
 
-/* 内置看图：复用时间线里已加载的图片，点开即显示 */
+/* 内置看图：复用时间线里已加载的图片，点开即显示*/
 .viewer{position:fixed;inset:0;z-index:70;background:#000d;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:8px;padding:24px;cursor:zoom-out}
 .viewer .vstage{display:flex;align-items:center;justify-content:center;max-width:100%;
@@ -578,7 +629,7 @@ input[readonly]{color:#8a7a68}
   text-overflow:ellipsis;white-space:nowrap}
 body.viewing{overflow:hidden}
 
-/* ---------- 卡片类型：标签形状单选，单独一块，不和 tags 混 ---------- */
+/* ---------- 卡片类型：标签形状单选，单独一块，不和 tags 混 ----------*/
 .typefield{margin:10px 0 4px}
 .typefield .k{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;
   margin-bottom:6px;display:flex;align-items:center;gap:6px}
@@ -592,7 +643,7 @@ body.viewing{overflow:hidden}
   line-height:1;padding:0 0 0 2px;cursor:pointer}
 .typepick .typechip .rmtype:hover{color:#e0655a}
 
-/* 指派给：输入框 + 项目成员下拉（也能直接手写临时名字） */
+/* 指派给：输入框 + 项目成员下拉（也能直接手写临时名字）*/
 .owncombo{display:flex;position:relative;min-width:0;width:100%}
 .owncombo input{flex:1;min-width:0;padding-right:26px}
 .owncombo .ownbtn{position:absolute;right:0;top:0;bottom:0;width:24px;display:flex;
@@ -603,11 +654,11 @@ body.viewing{overflow:hidden}
   overflow:auto;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .ownmenu[hidden]{display:none}
 .ownmenu button{display:block;width:100%;text-align:left;background:none;border:0;
-  color:var(--ink);padding:6px 9px;font:inherit;cursor:pointer}
+  color:var(--ink);padding:6px 9px;font:inherit;cursor:pointer;overflow-wrap:anywhere}
 .ownmenu button:hover,.ownmenu button.on{background:#2f2113;color:var(--amber)}
 .ownmenu .hint{padding:7px 9px;font-size:11px;color:#8a7a68}
 
-/* 更新表单：字段 + 类型 + 标签 + 进展一起提交 */
+/* 更新表单：字段 + 类型 + 标签 + 进展一起提交*/
 .upgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:4px}
 .upgrid label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;letter-spacing:.08em;
   color:#8a7a68;min-width:0}
@@ -617,11 +668,11 @@ body.viewing{overflow:hidden}
 .chg b{color:var(--ink2);font-weight:600}
 .wk-row .proj{color:#7d6d5c;font-size:10.5px;margin-right:6px}
 
-/* ============================================================================
-   2026-12-03 v0.9：左下角设置页 / 详情紧凑化 / 更新表单「左名右控件」
-   ==========================================================================*/
+/*
+ v0.9：左下角设置页 / 详情紧凑化 / 更新表单「左名右控件」
+*/
 
-/* 设置固定在侧栏左下角（参照同类桌面应用：不归组，钉底） */
+/* 设置固定在侧栏左下角（参照同类桌面应用：不归组，钉底）*/
 .side{display:flex;flex-direction:column}
 .side-foot{position:sticky;bottom:0;margin-top:auto;padding:8px 0 2px;
   background:#14100c;border-top:1px solid var(--line)}
@@ -632,7 +683,7 @@ body.viewing{overflow:hidden}
 .snav:hover{background:#1d1712;color:var(--ink)}
 .snav.on{background:#251b12;color:var(--amber);border-color:#3d2d1c}
 
-/* 设置页：分组标题 + 左边名字、右边控件（窄行，不铺满整屏） */
+/* 设置页：分组标题 + 左边名字、右边控件（窄行，不铺满整屏）*/
 .settings-page{background:#120e0b}
 .set-head{display:flex;align-items:baseline;gap:12px;padding:16px 20px 10px;
   border-bottom:1px solid var(--line)}
@@ -655,7 +706,7 @@ body.viewing{overflow:hidden}
 .set-v button:disabled{opacity:.4;cursor:default}
 .set-v.userv input{width:190px;min-width:0;padding:5px 8px}
 
-/* 详情：收紧头信息 / 卡片 / 类型 / 标签的上下间距，把更新框提上来 */
+/* 详情：收紧头信息 / 卡片 / 类型 / 标签的上下间距，把更新框提上来*/
 .dhead{padding:8px 12px 7px}
 .dhead h2{margin:0 60px 4px 0;font-size:14.5px}
 .dmeta{gap:3px 10px;font-size:11px}
@@ -667,12 +718,12 @@ body.viewing{overflow:hidden}
 .typefield,.tagfield{margin:7px 0 2px}
 .typefield .k{margin-bottom:4px}
 .typepick,.tagpick{gap:5px}
-.typepick .typechip,.tagpick label{padding:1px 7px}
+.typepick .typechip,.tagpick .typechip{padding:1px 7px}
 .card .composer{margin-top:6px}
 .card .composer textarea{min-height:46px;padding:7px 9px}
 .card .composer .cact{margin-top:5px}
 
-/* 更新表单：一行一项，左边字段名、右边控件；两栏并排，控件不拉满 */
+/* 更新表单：一行一项，左边字段名、右边控件；两栏并排，控件不拉满*/
 .upgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-bottom:2px}
 .upgrid .upf{display:flex;flex-direction:row;align-items:center;gap:6px;min-width:0}
 .upgrid .upk{width:42px;flex:none;color:#8a7a68;font-size:10.5px;letter-spacing:.06em;
@@ -681,12 +732,17 @@ body.viewing{overflow:hidden}
 .upgrid .upv select,.upgrid .upv input{width:100%}
 .upgrid .upv .selbtn{min-height:27px;padding:3px 7px}
 .upgrid .upv input{padding:3px 7px;font-size:12px}
+/*更新卡展开时按更新卡实际可用宽度决定表单列数（2/3/4 列）。
+ 列宽下限 172px：窄态 430px 面板仍稳 2 列；宽态 860px 稳 4 列；窄窗 wide max-width 690px 落 3 列；
+ 加宽 / 还原 / 快速反向逐帧按真实宽度重排，字段名 + 控件不挤压竖排、日期占位不裁切、不出现横向滚动条；
+ 不靠隐藏横向溢出来掩盖（.cb 仍 overflow:auto）。*/
+.detail .card[data-sec="update"] .upgrid{grid-template-columns:repeat(auto-fit,minmax(172px,1fr))}
 
-/* ============================================================================
-   2026-12-03 v0.10：详情三块可折叠 / 看图缩放拖动 / 附件右键菜单
-   ==========================================================================*/
+/*
+ v0.10：详情三块可折叠 / 看图缩放拖动 / 附件右键菜单
+*/
 
-/* 折叠：标题整行可点，右侧两个小按钮：最大化 / 收起展开 */
+/* 折叠：标题整行可点，右侧两个小按钮：最大化 / 收起展开*/
 .card > .ct{align-items:center}
 .cttitle{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;padding:0;
   margin:0;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;
@@ -702,12 +758,15 @@ body.viewing{overflow:hidden}
 .maxbtn.on{color:var(--amber);border-color:#4a3520;background:#2a1f15}
 .foldbtn .fold{margin-left:0}
 .card.collapsed > .cb{display:none}
+/*折叠 / 展开动画途中卡片已是目标 collapsed 态，但卡身仍要显示出来被高度裁切*/
+.card.folding > .cb{display:block}
+.card.folding > .cb.tlcb{display:flex}
 .fold{width:6px;height:6px;margin-left:8px;flex:none;align-self:center;
   border-right:1.5px solid #7d6d5c;border-bottom:1.5px solid #7d6d5c;
   transform:rotate(45deg);transition:transform .12s linear}
 .card.collapsed .fold{transform:rotate(-45deg)}
 
-/* 看图：底部缩放条；放大后可拖动 */
+/* 看图：底部缩放条；放大后可拖动*/
 .viewer{overflow:hidden}
 .viewer img{transform-origin:center center;user-select:none;-webkit-user-drag:none}
 .viewer img.can-pan{cursor:grab}
@@ -721,7 +780,7 @@ body.viewing{overflow:hidden}
 .vbar #vzoomPct{min-width:56px;font-size:11.5px;font-variant-numeric:tabular-nums}
 .vbar .vreset{font-size:11.5px;border-left-color:#3a2c1e;margin-left:2px}
 .viewer .vname{margin-bottom:58px}
-/* 台账 #64：看图左右翻页按钮（只有一张图时 hidden） */
+/*看图左右翻页按钮（只有一张图时 hidden）*/
 .viewer .vnav{position:fixed;top:50%;transform:translateY(-50%);z-index:3;
   width:44px;height:76px;border:1px solid #3a2c1e;background:#1d1611cc;color:#cfc2ae;
   font-size:26px;line-height:1;cursor:pointer;opacity:.75}
@@ -730,39 +789,44 @@ body.viewing{overflow:hidden}
 .viewer .vprev{left:14px}
 .viewer .vnext{right:14px}
 
-/* 附件右键菜单 */
+/* 附件右键菜单*/
 .ctxmenu{position:fixed;z-index:90;min-width:160px;padding:4px;
   background:var(--panel2);border:1px solid #4a3520;box-shadow:0 10px 26px #000a}
 .ctxmenu button{display:block;width:100%;text-align:left;background:transparent;border:0;
   color:var(--ink);padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
 .ctxmenu button:hover,.ctxmenu button:focus{background:#2a1f15;color:var(--amber);outline:none}
 
-/* 非图片附件从 <a> 改成 <button>：保留原样式，点击不再触发浏览器下载 */
+/* 非图片附件从 <a> 改成 <button>：保留原样式，点击不再触发浏览器下载*/
 button.att-file{font-family:inherit;line-height:1.3}
 
-/* ============================================================================
-   2026-12-03 v0.11：详情各板块内部滚动 + 时间线右侧目录节点
-   ==========================================================================*/
+/*
+ v0.11：详情各板块内部滚动 + 时间线右侧目录节点
+*/
 
-/* 详情不再整栏滚动：头部固定，三块卡片平分剩余高度，各自滚自己的 */
+/* 详情不再整栏滚动：头部固定，三块卡片平分剩余高度，各自滚自己的*/
 .detail{display:flex;flex-direction:column;overflow:hidden}
 .detail .dhead{flex:none}
 .detail .body{display:flex;flex-direction:column;gap:0;flex:1;min-height:0;
   overflow:hidden;padding:8px 14px 14px}
 .detail .card{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;
   margin:0;overflow:hidden}
-/* 高度权重：更新框要够写，时间线次之，描述最省；折叠后自动让出空间 */
+/* 高度权重：更新框要够写，时间线次之，描述最省；折叠后自动让出空间*/
 .detail .card[data-sec="update"]:not(.collapsed){flex:3.8 1 0}
 .detail .card[data-sec="timeline"]:not(.collapsed){flex:2 1 0}
 .detail .card[data-sec="desc"]:not(.collapsed){flex:1.2 1 0}
 .detail .card.collapsed{flex:0 0 auto}
 .detail .card > .cb{flex:1 1 auto;min-height:0;overflow:auto}
 .detail .card > .cb.tlcb{display:flex;padding:0;overflow:hidden}
-/* 时间线的 .cb 有 display:flex，必须用更高优先级把折叠状态压回去 */
+/* 时间线的 .cb 有 display:flex，必须用更高优先级把折叠状态压回去*/
 .detail .card.collapsed > .cb,
 .detail .card.collapsed > .cb.tlcb{display:none}
+/*详情三块折叠 / 展开途中保持卡身可见，由 flex-grow 动画收放高度；
+ collapsed.folding 用 basis 0 让 WAAPI 的 flex-grow 从当前值收到 0（min-height 兜住卡头）*/
+.detail .card.folding > .cb{display:block}
+.detail .card.folding > .cb.tlcb{display:flex}
+.detail .card.collapsed.folding{flex:0 0 0px}
 
-/* 时间线：左边滚动内容，右边固定目录节点 */
+/* 时间线：左边滚动内容，右边固定目录节点*/
 .tlscroll{flex:1;min-height:0;overflow:auto;padding:9px 10px;position:relative;
   scrollbar-width:thin;scrollbar-color:#4a3a29 transparent}
 .tlrail{flex:none;width:24px;display:flex;flex-direction:column;align-items:center;
@@ -781,7 +845,7 @@ button.att-file{font-family:inherit;line-height:1.3}
 .tlnode.on span{background:var(--amber);transform:scale(1.3);
   box-shadow:0 0 0 2px #2f2113}
 
-/* 模块之间的拖动条：把一块拉长，相邻一块变短；下次打开恢复默认 */
+/* 模块之间的拖动条：把一块拉长，相邻一块变短；下次打开恢复默认*/
 .detail .splitter{flex:none;height:9px;cursor:row-resize;position:relative;
   background:transparent;touch-action:none}
 .detail .splitter::before{content:"";position:absolute;left:14px;right:14px;top:4px;
@@ -791,7 +855,7 @@ button.att-file{font-family:inherit;line-height:1.3}
 .detail .splitter[hidden]{display:none}
 body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:none !important}
 
-/* 台账 #35：一小撮 markdown 的渲染样式（标题/行内代码/列表项） */
+/*一小撮 markdown 的渲染样式（标题/行内代码/列表项）*/
 .cmt-text .mdh,.field .v .mdh{font-family:Georgia,"Songti SC",serif;color:var(--ink);
   margin:2px 0 2px;line-height:1.45}
 .field .v .mdh1,.cmt-text .mdh1{font-size:14.5px;font-weight:700}
@@ -801,7 +865,7 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   border-radius:2px;padding:0 4px;font-family:Consolas,monospace;font-size:11.5px}
 .cmt-text .mdli,.field .v .mdli{margin-left:10px}
 
-/* 台账 #36：未读标记；#39 改成图标上的小虫 + 点卡片时飞走藏起来 */
+/*未读标记； 改成图标上的小虫 + 点卡片时飞走藏起来*/
 .unread-bug{display:inline-flex;width:13px;height:13px;flex:none;margin-right:5px;
   color:var(--amber);vertical-align:-2px;transform-origin:50% 60%;
   animation:bug-idle 2.8s ease-in-out infinite}
@@ -813,12 +877,14 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   90%{transform:rotate(-3deg)}
 }
 @media (prefers-reduced-motion: reduce){.unread-bug{animation:none}}
+/*不加 will-change / filter —— 固定层 + will-change + drop-shadow 会被 DirectComposition
+ 当 overlay 挑走（冷启动第一次 Present 阻塞约 100ms，画面顿一下）；去掉后逐帧 16.7ms。
+ 软件整体本来就是扁平说明（无圆角 / 无渐变 / 无阴影）。*/
 .bug-flier{position:fixed;left:0;top:0;z-index:85;pointer-events:none;
-  color:var(--amber);will-change:transform,opacity;
-  filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+  color:var(--amber)}
 .bug-flier svg{width:100%;height:100%;display:block}
 
-/* 台账 #41：软刷新差量动画（不重载整页） */
+/*软刷新差量动画（不重载整页）*/
 .row.row-enter{animation:rowEnter .45s cubic-bezier(.2,.8,.25,1)}
 @keyframes rowEnter{
   from{opacity:0;transform:translateY(-14px)}
@@ -840,7 +906,7 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
 }
 .row .title{display:flex;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.unread .title{color:var(--ink)}
-/* 台账 #82：closed 行标题置灰（放在 .row.unread 之后，同权重时覆盖） */
+/*closed 行标题置灰（放在 .row.unread 之后，同权重时覆盖）*/
 .row.row-closed .title{color:var(--closed-ink)}
 .wk-row.wk-closed .t{color:var(--closed-ink)}
 .unread-n{display:inline-block;min-width:16px;padding:0 5px;margin-left:6px;border-radius:9px;
@@ -848,10 +914,12 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   vertical-align:1px;text-align:center}
 .unread-n[hidden]{display:none}
 
-/* 台账 BugTavern #25：描述框默认更高；用户可竖向拖大，关掉再打开回到默认高度。
-   textarea 原生 resize 只在当前 DOM 上生效，详情每次重渲染、记一条每次 reset 都会回到默认。 */
-#form textarea[name="description"]{resize:vertical;width:100%;min-height:11em;line-height:1.55}
-/* 台账 #73：灵感（Spark）—— 新建时标题后的四角星按钮；选中后只留仓库/标题/描述 */
+/*描述框默认更高；用户可竖向拖大，关掉再打开回到默认高度。
+ textarea 原生 resize 只在当前 DOM 上生效，详情每次重渲染、记一条每次 reset 都会回到默认。
+新建卡片描述框改为按内容自适应高度，
+ 取消 min-height 兜底，否则小于 11 行的自动高度会被它撑回去。*/
+#form textarea[name="description"]{resize:vertical;width:100%;min-height:0;line-height:1.55;overflow-y:auto}
+/*灵感（Spark）—— 新建时标题后的四角星按钮；选中后只留仓库/标题/描述*/
 .titlerow{display:flex;align-items:center;gap:8px}
 .titlerow input{flex:1;min-width:0}
 .sparkbtn{flex:none;width:34px;height:34px;border-radius:8px;border:1px solid var(--line);
@@ -861,12 +929,12 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   box-shadow:0 0 0 1px rgba(240,201,78,.25),0 0 10px rgba(240,201,78,.22)}
 #form.spark-new .composer,#form.spark-new .optrows,#form.spark-new .typefield,
 #form.spark-new .tagfield{display:none}
-/* 详情：灵感卡保持 Spark 时，更新模块只留状态 + 文本 */
+/* 详情：灵感卡保持 Spark 时，更新模块只留状态 + 文本*/
 .card.spark-card .upgrid .upf:not(:first-child),
 .card.spark-card .typefield,.card.spark-card .tagfield,
 .card.spark-card .composer .pick{display:none}
 .st-spark{color:#7fb2e5;border-left-color:#3f7fbf}
-/* 台账 #72：代码仓库链接 —— AGENTS.md 提示行 + 只读注入内容 */
+/*代码仓库链接 —— AGENTS.md 提示行 + 只读注入内容*/
 .agentrow{margin:4px 0 2px}
 .agentrow .hint{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pickSetRepo,#pickAgentsFile{flex:none;width:88px;text-align:center;white-space:nowrap}
@@ -880,8 +948,8 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
 .descadd .cact{display:flex;align-items:center;gap:8px;margin-top:6px}
 .descadd .grow{flex:1}
 
-/* 台账 #37（用户 2026-12-07）：内容文字可选中复制；导航 / 按钮等外壳保持不可选。
-   body.shell 全局是 user-select:none（壳式界面），这里对内容区开洞。 */
+/*内容文字可选中复制；导航 / 按钮等外壳保持不可选。
+ body.shell 全局是 user-select:none（壳式界面），这里对内容区开洞。*/
 .detail, .detail *:not(button),
 .tl, .tl *:not(button),
 .dlg-sheet p, .dlg-sheet textarea,
@@ -889,9 +957,9 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   user-select: text; -webkit-user-select: text;
 }
 
-/* 台账 #36：成员提示词小窗 */
+/*成员提示词小窗*/
 .prompt-sheet{width:min(640px,100%)}
-/* .sheet label 默认 column，会把复选框挤到文字上面；这里保持左右一行 */
+/* .sheet label 默认 column，会把复选框挤到文字上面；这里保持左右一行*/
 .sheet label.prompt-global{display:flex;flex-direction:row;align-items:flex-start;gap:7px;margin:10px 0 2px;
   color:var(--muted);font-size:12px;cursor:pointer}
 .prompt-global input{accent-color:var(--amber);width:auto;padding:0;margin:2px 0 0}
@@ -901,30 +969,28 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   background:#0d0a08;border:1px solid var(--line);padding:9px 10px;line-height:1.55;
   color:var(--ink);font:inherit;resize:vertical;max-height:52vh}
 
-/* ============================================================================
-   台账 #63（2026-12-09 用户）：更新板块紧凑化
-   · 卡片类型 / 标签从「名称一行 + chip 一行 ×2」改成「左名右 chip」两行；
-   · chip 和字一起缩小，填完字不用滚就能点到「记下更新」；
-   · 进展框默认一行高，随内容长到 10 行（再多在框里滚），右下角仍可手动拉大。
-   ========================================================================== */
+/*
+更新板块紧凑化
+ · 卡片类型 / 标签从「名称一行 + chip 一行 ×2」改成「左名右 chip」两行；
+ · chip 和字一起缩小，填完字不用滚就能点到「记下更新」；
+ · 进展框默认一行高，随内容长到 10 行（再多在框里滚），右下角仍可手动拉大。
+*/
 .card .typefield,.card .tagfield{display:flex;flex-direction:row;align-items:flex-start;
   gap:6px;margin:4px 0 2px}
 .card .typefield .k,.card .tagfield .k{margin:0;padding-top:1px;width:52px;min-width:52px;
   flex:none;font-size:10.5px;letter-spacing:.04em;white-space:nowrap}
 .card .typepick,.card .tagpick{flex:1;min-width:0;gap:4px;align-items:flex-start}
-.card .typepick .typechip,.card .tagpick label{padding:0 6px;font-size:11px;line-height:18px}
+.card .typepick .typechip,.card .tagpick .typechip{padding:0 6px;font-size:11px;line-height:18px}
 .card .typepick .typechip .rmtype{font-size:12px;line-height:1}
-.card .tagpick label{gap:3px}
-.card .tagpick input[type=checkbox]{width:11px;height:11px}
 .card .composer textarea#cmtIn{min-height:0;line-height:1.55;overflow-y:auto;resize:vertical}
 
-/* 台账 #53 六轮（2026-12-09 用户：越过夹缝的部分消失，像钻进缝里）：
-   飞出去的虫子装进只覆盖总览区域的蒙版容器，越界部分被裁掉；
-   层级 4 = 在总览内容之上、顶栏(5) / 详情(6) 之下，边缘不会画到面板上面。 */
+/*
+ 飞出去的虫子装进只覆盖总览区域的蒙版容器，越界部分被裁掉；
+ 层级 4 = 在总览内容之上、顶栏(5) / 详情(6) 之下，边缘不会画到面板上面。*/
 #bugClip{position:fixed;overflow:hidden;pointer-events:none;z-index:4}
 .bug-flier.inclip{position:absolute}
 
-/* ---------- 台账 #75（2026-12-19）：类型 / 标签描述 + 卡片类型模板 ---------- */
+/* ----------类型 / 标签描述 + 卡片类型模板 ----------*/
 #applyTypeTpl{width:auto;height:20px;padding:0 8px;font-size:11px;line-height:18px;white-space:nowrap}
 #dlgSecondWrap{margin-top:8px}
 .dlg-sheet .dlg-sub{display:block;font-size:11px;color:#8a7a68;margin:0 0 3px}
@@ -954,15 +1020,20 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
 .tpl-row .tpl-rrm{flex:none;color:#e29a8f;border-color:#5a3028}
 #tplAddRow{width:auto;height:22px;padding:0 8px;font-size:11px;line-height:20px;white-space:nowrap}
 
-/* ============================================================================
-   台账 #84（2026-12-20 用户）：用户池（普通用户 / AI Agent）+ 仓库成员
-   · 「我」= 琥珀色小标；AI Agent = 偏冷的蓝灰小标（和暖色酒馆底区分得开）；
-   · 设置页「个人信息」里「我的用户名」下面一条可折叠的「用户管理」；
-   · 对话框里的类型二选一用原生 radio + accent-color（不自己造控件）；
-   · 列表选择（从用户池添加已有用户）点一项即选中。
-   ========================================================================== */
-.ukind{font-size:10px;font-style:normal;line-height:14px;padding:0 4px;margin-left:4px;
-  border:1px solid #3c2c1c;color:#9b8b76;background:#1a130d;vertical-align:1px}
+/*
+用户池（普通用户 / AI Agent）+ 仓库成员
+ · 「我」= 琥珀色小标；AI Agent = 偏冷的蓝灰小标（和暖色酒馆底区分得开）；
+ · 设置页「个人信息」里「我的用户名」下面一条可折叠的「用户管理」；
+ · 对话框里的类型二选一用原生 radio + accent-color（不自己造控件）；
+ · 列表选择（从用户池添加已有用户）点一项即选中。
+*/
+/* 角色短标（我 / AI / 系管 / 仓管 / 成员 / 用户）。
+ 所有位置统一成同一套徽标几何（字号 / 行高 / 内边距 /
+ 圆角 / 边框 / 字体一致），只用配色区分角色；旧版 .ukind.admin 单独写圆角的重复规则已移除。*/
+.ukind{display:inline-block;font-size:10px;font-style:normal;font-weight:600;line-height:15px;
+  padding:0 5px;margin-left:4px;border:1px solid #3c2c1c;border-radius:4px;
+  color:#9b8b76;background:#1a130d;vertical-align:1px;letter-spacing:0;white-space:nowrap;
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
 .ukind.agent{color:#b9d6e8;background:#1c2a38;border-color:#2f4a60}
 .ukind.me{color:#ffd98a;background:#2f2113;border-color:#6a4a22}
 .users-fold{margin:0;border:0;border-top:1px solid #201811;background:none}
@@ -982,7 +1053,7 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
   color:var(--ink2);font-size:12.5px;cursor:pointer}
 .dlg-choice input{accent-color:var(--amber);width:auto;padding:0;margin:0}
 
-/* 台账 #84 跟进（2026-12-20 23:16 用户）：软件设置 → 用户管理右键「管理所在仓库…」 */
+/*软件设置 → 用户管理右键「管理所在仓库…」*/
 .repos-sheet{width:min(440px,100%)}
 .dlg-sheet p.repos-hint{margin:0 0 4px;font-size:11.5px;line-height:1.5;color:#8a7a68}
 .repos-list{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto;margin:8px 0 2px}
@@ -1001,13 +1072,13 @@ body.row-resizing,body.row-resizing *{cursor:row-resize !important;user-select:n
 .sheet .sync-row .sync-name b{font-size:12.5px}
 .sheet .sync-row .sync-name small{color:#c99a6a;font-size:11px;white-space:normal}
 
-/* ============================================================================
-   台账 #85（2026-12-21 用户）：三语界面（简体中文 / 繁體中文 / English）
-   · 非简体时，键表到位前别先画出简体原文（i18n.js early 给 html 挂 data-i18n-pending，
-     最多等 1.5s，app.js 套完键表就摘掉）；
-   · 繁体优先 Microsoft JhengHei / PMingLiU（雅黑只兜底），标题用明体；
-   · 英文文案偏长：只把几个固定宽度的字段名 / 列宽放宽，结构不动。
-   ========================================================================== */
+/*
+三语界面（简体中文 / 繁體中文 / English）
+ · 非简体时，键表到位前别先画出简体原文（i18n.js early 给 html 挂 data-i18n-pending，
+ 最多等 1.5s，app.js 套完键表就摘掉）；
+ · 繁体优先 Microsoft JhengHei / PMingLiU（雅黑只兜底），标题用明体；
+ · 英文文案偏长：只把几个固定宽度的字段名 / 列宽放宽，结构不动。
+*/
 html[data-i18n-pending] body{visibility:hidden}
 html[lang="zh-TW"] body{font-family:-apple-system,"Segoe UI","Microsoft JhengHei","Microsoft JhengHei UI","PMingLiU",sans-serif}
 html[lang="zh-TW"] h1,html[lang="zh-TW"] h2,html[lang="zh-TW"] h3,
@@ -1016,18 +1087,280 @@ html[lang="zh-TW"] #bt-titlebar{font-family:"Segoe UI Variable Text","Segoe UI",
 html[lang="en"] h1,html[lang="en"] h2,html[lang="en"] h3,
 html[lang="en"] .brand,html[lang="en"] .brand .nm{letter-spacing:.01em}
 .langv select{min-width:132px;width:auto}
-/* 字段名左列：简体 / 繁体最宽 4 字（優先順序），英文最宽 Priority */
+/* 字段名左列：简体 / 繁体最宽 4 字（優先順序），英文最宽 Priority*/
 .upgrid .upk,.optrows .upk{width:56px}
 html[lang="en"] .upgrid .upk,html[lang="en"] .optrows .upk{width:62px}
-/* 表头「优先级 / 優先順序 / Priority」一列留够 */
+/* 表头「优先级 / 優先順序 / Priority」一列留够*/
 html[lang="en"] .colhead,html[lang="en"] .row{grid-template-columns:150px minmax(0,1fr) 76px 72px 120px 132px 90px}
 html[lang="zh-TW"] .colhead,html[lang="zh-TW"] .row{grid-template-columns:150px minmax(0,1fr) 76px 74px 120px 132px 90px}
 
-/* 窄窗口（≤1100px）：台账七列收窄，免得标题列被挤成 0；英文 / 繁体列名各自按最长的那几个字留够 */
+/* 窄窗口（≤1100px）：台账七列收窄，免得标题列被挤成 0；英文 / 繁体列名各自按最长的那几个字留够*/
 @media (max-width: 1100px){
   .wrap{grid-template-columns:168px minmax(0,1fr) 0}
   #q{width:180px}
   .colhead,.row{grid-template-columns:100px minmax(0,1fr) 68px 62px 90px 122px 76px}
   html[lang="zh-TW"] .colhead,html[lang="zh-TW"] .row{grid-template-columns:100px minmax(0,1fr) 72px 74px 90px 116px 78px}
   html[lang="en"] .colhead,html[lang="en"] .row{grid-template-columns:100px minmax(0,1fr) 72px 68px 84px 116px 82px}
+}
+
+/*登录界面 / 当前用户 / 管理员标识*/
+.login-screen { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center;
+  justify-content: center; background: radial-gradient(circle at 50% 30%, #2a1c12 0%, #15100c 70%); }
+.login-screen[hidden] { display: none; }
+.login-card { width: min(420px, calc(100vw - 32px)); background: #20160f; border: 1px solid #4a3423;
+  border-radius: 12px; padding: 26px 26px 20px; box-shadow: 0 18px 60px rgba(0,0,0,.55); }
+.login-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; color: #e9d7b8; }
+.login-brand .nm { font-weight: 700; font-size: 17px; }
+.login-brand .sub { color: #a98f6d; font-size: 12px; }
+.login-card h2 { margin: 0 0 6px; font-size: 17px; }
+.login-users { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; max-height: 260px; overflow: auto; }
+.login-user { display: flex; align-items: center; justify-content: space-between; width: 100%;
+  padding: 9px 12px; border-radius: 8px; border: 1px solid #4a3423; background: #2a1c12; color: #eadbc0;
+  cursor: pointer; font-size: 14px; text-align: left; }
+.login-user:hover { border-color: #a8794a; }
+.login-user.on { border-color: #d9a35b; background: #3a2717; }
+.login-user .last { font-size: 11px; color: #d9a35b; }
+.login-create { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 2px; font-size: 12px; color: #c8b190; }
+.login-create[hidden] { display: none; }
+.login-create input { padding: 8px 10px; border-radius: 7px; border: 1px solid #4a3423; background: #15100c; color: #eadbc0; }
+.login-err { margin-top: 10px; color: #ff8f7a; font-size: 12.5px; white-space: pre-wrap; }
+.login-actions { margin-top: 14px; }
+/*主界面顶部用户切换框已移除，切换只在设置 → 个人信息。*/
+
+/*
+ 角色短标（系管 / 仓管 / 成员 / AI；非仓库上下文普通用户=用户）、
+ 登录密码弹窗、系统管理员移交、管理员操作日志
+*/
+.ukind.sysadmin{color:#1b120b;background:#e0b266;border-color:#e0b266}
+.ukind.admin{color:#1b120b;background:#d9a35b;border-color:#d9a35b}
+.ukind.member{color:#d9c7a8;background:#2a2017;border-color:#4a3827}
+.ukind.user{color:#b8a88f;background:#1f1812;border-color:#3c2c1c}
+.setkv #setAdmin .ukind,.setkv #setRole .ukind{margin-left:0}
+.rolefull{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px 0}
+.rolefull .rolesep{color:#7d6d5c;margin:0 5px}
+.rolefull .rolename{font-weight:600;color:var(--ink2)}
+.login-user .lur{display:flex;align-items:center;gap:6px;flex:none}
+.login-user .pwneed{color:#c99a6a;font-size:11px}
+#loginPasswordWrap{margin-top:2px}
+#pwdForm label{margin-bottom:8px}
+#pwdErr{margin-top:6px}
+.admin-log{margin:8px 0 4px;max-height:300px;overflow:auto;border:1px solid #2a1f16;background:#17110c}
+.admin-log .hint{padding:8px 10px;display:block}
+.logrow{display:grid;grid-template-columns:132px 82px 132px 96px minmax(70px,1fr) minmax(120px,1.4fr);
+  gap:6px;padding:5px 9px;border-bottom:1px solid #221810;font-size:11.5px;line-height:1.45;align-items:start}
+.logrow:last-child{border-bottom:0}
+.logrow.loghead{position:sticky;top:0;background:#20160f;color:#c99a6a;font-weight:600;z-index:1}
+.logrow span{overflow-wrap:anywhere}
+.logchanges{color:#a98f6d;font-family:ui-monospace,Consolas,monospace;font-size:10.5px}
+@media (max-width:1100px){
+  .logrow{grid-template-columns:116px 70px 104px 80px minmax(60px,1fr) minmax(90px,1.2fr)}
+}
+
+/*
+卡片跨仓库正式转移（源卡只读历史、目标卡来源说明、跳转与列表标记）
+*/
+.moved-banner{margin-top:9px;padding:8px 10px;border:1px solid #4a3520;background:#231a11;
+  border-radius:4px;font-size:11.5px;line-height:1.55;color:#d8c3a0}
+.moved-banner.out{border-color:#6a4a22;background:#2a1d12}
+.moved-banner.in{border-color:#3d4a35;background:#182017}
+.moved-banner b{color:var(--amber);font-weight:600;margin-right:4px}
+.moved-banner .hint{display:block;margin-top:3px;color:#9b886f;font-size:10.5px}
+.moved-banner .mv-btn{margin-left:7px;padding:2px 8px;font-size:10.5px}
+.mv-btn{background:transparent;border:1px solid var(--line);color:#c4ae8f;border-radius:3px;
+  padding:4px 10px;font-size:11.5px;cursor:pointer}
+.mv-btn:hover:not(:disabled){border-color:var(--amber2);color:var(--amber)}
+.mv-btn:disabled{opacity:.45;cursor:not-allowed}
+.moved-hint{color:#b8a58c;font-size:11.5px;line-height:1.6}
+.dhead .moves .mv-btn{padding:4px 10px;font-size:11.5px}
+.origin-tag{display:inline-block;margin-left:5px;padding:0 5px;border:1px solid #3d4a35;
+  border-radius:3px;color:#9fbc93;background:#182017;font-size:10px;line-height:1.45;
+  vertical-align:1px;white-space:nowrap}
+.e-transfer time{color:#9b886f}
+.movedtag{font-size:10px;line-height:1.5;padding:0 5px;border:1px solid #4a3520;border-radius:3px;
+  white-space:nowrap;flex:none}
+.movedtag.out{color:#e0b266;background:#241b12;border-color:#5a3f20}
+.movedtag.in{color:#9fbc93;background:#182017;border-color:#3d4a35}
+.ref-link{color:#e0b266;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.ref-link:hover{color:#f2cc8b}
+
+/*
+界面动效（只动 transform / opacity，由 app.js 的 play / flipRect 驱动）
+ · 顶栏页签滑块（.tabthumb）：选中块左右滑动，先加速再减速；
+ · 竖向选中框（.selframe）：侧栏仓库 / 状态清单、深色下拉菜单里上下滑动，同一套缓动；
+ · 详情浮层：从软件右侧滑出 / 收回；面板开着时切卡，内容按列表上下顺序整块上下滑动；
+ · 浮窗（弹层）：从点击的控件处长出来，关闭时原路缩回；
+ · 「减少动态效果」时全部瞬时完成（app.js 的 motionAllowed），颜色过渡也一并关掉。
+*/
+.wrap{overflow:clip}                 /* 详情浮层从右侧滑出 / 收回时被窗口右边裁住，不撑出横向滚动条*/
+.tabs{position:relative}
+.tabs .tabthumb{position:absolute;left:0;top:0;width:0;height:0;background:var(--amber);
+  border:1px solid var(--amber);pointer-events:none;transform-origin:0 0;visibility:hidden}
+.tabs.has-thumb .tabthumb{visibility:visible}
+.tabs.has-thumb button{position:relative;z-index:1;background:transparent;border-color:transparent;
+  color:var(--muted);transition:color .22s cubic-bezier(.45,.05,.25,1)}
+.tabs.has-thumb button.on{color:#231810;background:transparent;border-color:transparent}
+
+.plist{position:relative}
+.selframe{position:absolute;left:0;top:0;border:1px solid #3d2d1c;background:#251b12;
+  pointer-events:none;transform-origin:0 0;visibility:hidden}
+.selframe.menuframe{border-color:transparent;background:#2a1f15}
+.ownmenu .selframe.menuframe{background:#2f2113}
+.plist.framed .it,.selmenu.framed button,.ownmenu.framed button{position:relative;z-index:1;
+  transition:color .2s cubic-bezier(.45,.05,.25,1)}
+.plist.framed .it.on{background:transparent;border-color:transparent}
+.selmenu.framed button.on,.ownmenu.framed button.on{background:transparent}
+
+.detail .dcontent{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden}
+.detail .dghost{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;overflow:hidden;
+  background:inherit;pointer-events:none}
+.detail .dghost.line-top::before,.detail .dghost.line-bottom::after{content:"";position:absolute;
+  left:0;right:0;height:1px;background:var(--line)}
+.detail .dghost.line-top::before{top:0}
+.detail .dghost.line-bottom::after{bottom:0}
+.detail > .x,.detail > .xwide{z-index:4}
+.detail.leaving{pointer-events:none}
+.modal.leaving{pointer-events:none}
+
+/*指派给当前登录用户且未 closed 的卡片，详情头部轻量强调 ——
+ 沿用主题琥珀 / 木色：头部左侧 3px 琥珀细条 + 自左向右渐淡的暖底（inset，不改布局），
+ 「指派给」后跟同款琥珀描边「我的」小徽标；非我的卡 / 已 closed 不加任何强调。*/
+.detail.mine .dhead{background:linear-gradient(90deg,rgba(240,201,78,.085),rgba(240,201,78,.02) 55%,rgba(240,201,78,0) 85%);
+  box-shadow:inset 3px 0 0 var(--amber)}
+.detail.mine .dhead h2 .did{color:#c9a876}
+.dmeta .minebadge{flex:none;font-size:10.5px;line-height:16px;padding:0 6px;margin-left:2px;letter-spacing:.06em;
+  color:#f0c94e;background:#241b0d;border:1px solid #6a4a22}
+/* + （用户：金条对齐，选中换一种效果；：125% / 150%
+ 原像素缝隙不均、跨分隔线连续）：总览行（#rows / #mineRows）——
+ 指给当前登录用户且未 closed 的行：content-visibility:auto 的 paint containment 会把子伪元素裁在
+ padding box，盖不住下边线也伸不进相邻行；本人未闭行放开 paint containment，金条伪元素固定
+ left:0 / top:0 / bottom:0 / width:3px（只画本行 padding box，不越界）。相邻两条本人未闭行之间由
+ 后一行伪元素 top:-2px 向上盖住前一行下边线并封住分数像素混缝（抗锯齿边缘落在前一行内部）；首行前 /
+ 末行后是普通行时不扩展，绝不侵入普通行。不改行高 / border / padding，滚动 / 重排后仍同 x 同宽。
+ 选中态改为非金色中性暖灰整行内框（inset box-shadow，不动布局），和仅本人未闭 / 兼有 / hover 分明；
+ 本人未闭的暖底、金条与徽标在选中 / 未选中两态都保留。*/
+.row{position:relative}
+#rows .row.row-mine,#mineRows .row.row-mine{content-visibility:visible}
+.row.row-mine::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:var(--amber);pointer-events:none;z-index:1}
+.row.row-mine + .row.row-mine::before{top:-2px}
+.row.row-mine{background:linear-gradient(90deg,rgba(240,201,78,.085),rgba(240,201,78,.02) 55%,rgba(240,201,78,0) 85%)}
+.row.row-mine:hover{background:linear-gradient(90deg,rgba(240,201,78,.13),rgba(240,201,78,.045) 55%,rgba(240,201,78,.01) 85%)}
+.row.on{background:#211a14;border-left:0;padding-left:16px;box-shadow:inset 0 0 0 1px #6f6253}
+.row.on:hover{background:#281f17}
+.row.row-mine.on{background:linear-gradient(90deg,rgba(240,201,78,.085),rgba(240,201,78,.02) 55%,rgba(240,201,78,0) 85%)}
+.row.row-mine.on:hover{background:linear-gradient(90deg,rgba(240,201,78,.13),rgba(240,201,78,.045) 55%,rgba(240,201,78,.01) 85%)}
+.row .own{display:flex;align-items:center;gap:4px;min-width:0}
+.row .own .ownname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .minebadge{flex:none;font-size:10px;line-height:14px;padding:0 4px;letter-spacing:.04em;
+  color:#f0c94e;background:#241b0d;border:1px solid #6a4a22}
+
+/*详情冷启动预热层（app.js prewarmDetail）—— 同结构同样式、1% 不透明度、点不到，
+ 只为让 WebView2 在启动后台就把详情层的 GPU 渲染管线编译好，首次点开不再卡顿。*/
+#detailPrewarm{position:absolute;left:auto;right:0;top:0;bottom:0;width:430px;height:auto;z-index:6;
+  opacity:.01;pointer-events:none;user-select:none}
+
+@media (prefers-reduced-motion: reduce){
+  .tabs.has-thumb button,.plist.framed .it,.selmenu.framed button,.ownmenu.framed button{transition:none}
+  /* 续：.foldsec .fold 原规则具体度 0,2，必须同等具体度覆盖*/
+  .foldsec .fold,.fold,.dmore-btn{transition:none}
+}
+
+/*总览卡片视图里 closed 行不只标题变灰 ——
+ 优先级 / 状态 / 类型 / 标签 / 编号 / 更新时间 / 指派给整行一起弱化成暖灰（--closed-ink），
+ 去掉彩色色条与暖黄底，一眼就和未闭卡片分开，又不至于太显眼。放在所有行内规则之后，同权重覆盖。*/
+.row.row-closed .cid,.row.row-closed .upd,.row.row-closed .own{color:var(--closed-ink)}
+.row.row-closed .chip,.row.row-closed .st{color:var(--closed-ink);border-left-color:#4a443c}
+.row.row-closed .kindtag,.row.row-closed .tag{color:var(--closed-ink);background:#191512;border-color:#312b25}
+.row.row-closed .tag:hover{color:var(--closed-ink);border-color:#3c352e}
+.row.row-closed .movedtag,.row.row-closed .movedtag.in,.row.row-closed .movedtag.out{
+  color:var(--closed-ink);background:#191512;border-color:#312b25}
+
+/* ---------- 窄窗口与响应式布局 ----------*/
+/*
+ · 顶栏允许换行：搜索 + 新建成组占满第二行，搜索框按剩余宽度伸缩，不裁切 / 不隐藏控件；
+ · ≤840px 网页版主体用 flex 高度（顶栏变高不把整页撑出纵向滚动），列表隐藏列头改堆叠行，
+ 标题 / 标签完整换行可读，内容区仍只纵向滚动；
+ · ≤520px 品牌副标题收起、页签收紧、侧栏 120px 让出列表宽度；
+ · 详情不超过视口、头部元信息换行；极窄宽模式更新表单列宽随容器收缩；
+ · 不靠隐藏横向溢出来掩盖、不隐藏滚动条、不删除功能；900 / 1400 桌面不变。
+*/
+.top-actions{display:flex;align-items:center;gap:10px;min-width:0;flex:none}
+.tabs button{white-space:nowrap}
+#newBtn{flex:none;white-space:nowrap}
+.detail{max-width:100%}
+/* 语言下拉的原生 select 只做隐藏承载（1px）；.langv select 的 min-width:132px 不能把它撑出设置页*/
+.langv select.sel-native{min-width:0;width:1px;height:1px}
+.dhead h2{overflow-wrap:anywhere}
+.dmeta{flex-wrap:wrap;overflow:visible}
+.dmeta .dm.own{flex:0 1 auto}
+.dmeta .dm.upd{flex:none;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+@media (max-width: 840px){
+  body:not(.shell){display:flex;flex-direction:column;height:100vh}
+  body:not(.shell) .codebar,
+  body:not(.shell) .top{flex:none}
+  body:not(.shell) .wrap,
+  body.has-codebar:not(.shell) .wrap{flex:1;height:auto;min-height:0}
+  .top{flex-wrap:wrap;row-gap:8px;padding:8px 12px;gap:8px}
+  .top .spacer{display:none}
+  .top-actions{flex:1 1 100%;min-width:0}
+  .qwrap{flex:1 1 auto;min-width:0}
+  #q{width:100%;min-width:0}
+  .colhead{display:none}
+  .row{grid-template-columns:minmax(0,1fr) auto auto;
+    grid-template-areas:"cid cid own" "title title title" "tags tags tags" "status prio upd";
+    gap:4px 8px;align-items:center;padding:9px 12px}
+  .row.on{padding-left:12px}
+  .row .cid{grid-area:cid;white-space:normal;overflow-wrap:anywhere;overflow:visible;
+    text-overflow:clip;min-width:0}
+  .row .title{grid-area:title;display:block;white-space:normal;overflow:visible;
+    text-overflow:clip;overflow-wrap:anywhere;min-width:0;line-height:1.45}
+  .row > span:nth-child(3){grid-area:status;min-width:0}
+  .row > span:nth-child(4){grid-area:prio;min-width:0}
+  .row .tags{grid-area:tags;flex-wrap:wrap;overflow:visible;white-space:normal;row-gap:4px;
+    min-width:0;max-width:100%}
+  .row .tags .tag,.row .tags .movedtag{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+  .row .upd{grid-area:upd;justify-self:end;white-space:normal;overflow:visible;text-overflow:clip;
+    overflow-wrap:anywhere;text-align:right;max-width:100%;min-width:0}
+  .row .own{grid-area:own;justify-self:end;max-width:110px;min-width:0}
+  .filterbar .fb{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .tagbar-items .it{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+  .tagbar-items .it .pn{min-width:0;overflow-wrap:anywhere}
+  .foot{flex-wrap:wrap;row-gap:2px}
+  .foot .kbd{margin-left:auto}
+  .set-head{flex-wrap:wrap}
+  .set-row{flex-wrap:wrap;gap:8px 12px}
+  .set-k{flex:1 1 180px}
+  .set-v{flex:1 1 auto;flex-wrap:wrap;min-width:0;max-width:100%}
+  .set-v.userv input{flex:1 1 140px;width:180px;max-width:100%}
+  .set-v code{max-width:100%}
+}
+@media (max-width: 520px){
+  .wrap{grid-template-columns:120px minmax(0,1fr) 0}
+  .side{padding:10px 6px}
+  .side h3{margin:10px 4px 4px;gap:4px;font-size:10px;letter-spacing:.04em;flex-wrap:wrap}
+  .side h3 > span:first-child{min-width:0;overflow-wrap:anywhere}
+  .plist .it{padding:5px 6px}
+  .brand{font-size:14px;gap:5px}
+  .brand .mark{width:16px;height:16px}
+  .brand .sub{display:none}
+  .tabs{gap:2px}
+  .tabs button{padding:4px 7px;font-size:11.5px}
+  .set-wrap{padding:12px 12px 24px}
+  .set-row{padding:9px 10px}
+  .set-head{padding:14px 12px 10px}
+}
+@media (max-width: 460px){
+  .detail .card[data-sec="update"] .upgrid{grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr))}
+}
+/*详情 / 弹窗里的长标签 chip 不撑出容器（最大 20 字、无空格时也换行可读）*/
+.card .typepick .typechip,.card .tagpick .typechip{max-width:100%;white-space:normal;
+  overflow-wrap:anywhere;text-align:left;height:auto}
+@media (max-width: 430px){
+  /*极窄窗口的详情宽模式（180px 级）更新表单改为字段名在上、控件占满整行，
+ 日期占位 yyyy/mm/dd 仍完整、不被裁切，也不横向溢出；类型 / 标签行同样竖排*/
+  .detail.wide .card[data-sec="update"] .upf{flex-direction:column;align-items:stretch;gap:2px}
+  .detail.wide .card[data-sec="update"] .upk{width:auto}
+  .detail.wide .typefield,.detail.wide .tagfield{flex-direction:column;gap:2px}
+  .detail.wide .typefield .k,.detail.wide .tagfield .k{width:auto;min-width:0;padding-top:0;
+    white-space:normal}
 }

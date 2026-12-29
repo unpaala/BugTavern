@@ -22,7 +22,7 @@ _BADNAME = re.compile(r'[\x00-\x1f\\/:*?"<>|]')
 
 
 def _safe_label(item_id: str) -> str:
-    """条目编号 → 安全的文件夹名（`#12` → `12`）。"""
+    """条目编号 → 安全的文件夹名。"""
     return _BADNAME.sub("_", str(item_id).lstrip("#")).strip(" .") or "item"
 
 SCHEMA = """
@@ -56,7 +56,13 @@ CREATE TABLE IF NOT EXISTS items (
     seq INTEGER NOT NULL,
     created_at TEXT DEFAULT '',
     updated_at TEXT DEFAULT '',
-    closed_at TEXT DEFAULT ''
+    closed_at TEXT DEFAULT '',
+    moved_from_project TEXT DEFAULT '',
+    moved_from_id TEXT DEFAULT '',
+    moved_to_project TEXT DEFAULT '',
+    moved_to_id TEXT DEFAULT '',
+    moved_at TEXT DEFAULT '',
+    moved_by TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_items_project ON items(project, status);
 CREATE INDEX IF NOT EXISTS idx_items_updated ON items(updated_at);
@@ -66,7 +72,9 @@ CREATE TABLE IF NOT EXISTS events (
     at TEXT NOT NULL,
     kind TEXT NOT NULL,
     actor TEXT DEFAULT 'user',
-    payload TEXT DEFAULT '{}'
+    payload TEXT DEFAULT '{}',
+    origin_project TEXT DEFAULT '',
+    origin_item_id TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_events_item ON events(item_id);
 CREATE INDEX IF NOT EXISTS idx_events_at ON events(at);
@@ -108,19 +116,33 @@ CREATE TABLE IF NOT EXISTS meta (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS transfers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    other_project TEXT NOT NULL,
+    other_item_id TEXT NOT NULL,
+    actor TEXT DEFAULT '',
+    at TEXT NOT NULL DEFAULT '',
+    attachments INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_transfers_item ON transfers(item_id);
 """
 
 COLUMNS = ("id", "project", "kind", "title", "author", "description", "status", "priority", "area",
            "env", "repro", "expected", "actual", "owner", "due", "tags", "links", "seq",
-           "created_at", "updated_at", "closed_at")
+           "created_at", "updated_at", "closed_at",
+           "moved_from_project", "moved_from_id", "moved_to_project", "moved_to_id",
+           "moved_at", "moved_by")
 
 
 def data_dir() -> str:
-    d = os.environ.get("BT_DATA_DIR") or os.path.join(
-        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "BugTavern")
-    os.makedirs(d, exist_ok=True)
-    os.makedirs(os.path.join(d, "evidence"), exist_ok=True)
-    return d
+    """当前系统数据目录（BT_DATA_DIR → 指针 → %LOCALAPPDATA%\\BugTavern_System；旧版默认兼容）。
+
+不再顺手建空 `evidence/` 目录（旧表只读兼容，没数据就不需要目录）。
+    """
+    from . import data_dir as data_dir_mod
+    return data_dir_mod.ensure_data_dir()
 
 
 def id_seq(item_id: str) -> int:
@@ -133,6 +155,32 @@ def id_seq(item_id: str) -> int:
         return int(tail)
     except (TypeError, ValueError):
         return 0
+
+
+class _CloseConn:
+    """`with SqliteStore._conn as c:` 的包装：退出时提交 / 回滚并**关闭连接**。
+
+ sqlite3.Connection 自带上下文只提交不关闭；Windows 上残留句柄会让临时目录 / 迁移清理报占用。
+    """
+
+    def __init__(self, path: str, timeout: float = 10):
+        from . import data_dir as data_dir_mod
+        data_dir_mod.guard_open_credential(path)
+        self._c = sqlite3.connect(path, timeout=timeout)
+        self._c.row_factory = sqlite3.Row
+
+    def __enter__(self):
+        return self._c
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if exc_type is None:
+                self._c.commit()
+            else:
+                self._c.rollback()
+        finally:
+            self._c.close()
+        return False
 
 
 class SqliteStore:
@@ -149,8 +197,11 @@ class SqliteStore:
                 c.executemany("INSERT OR IGNORE INTO types (name, pos, description) VALUES (?, ?, ?)",
                               [(name, pos, desc) for pos, (name, desc) in enumerate(DEFAULT_TEMPLATE_TYPES)])
             self._migrate(c)
+        # 建表 / 迁移 / 提交全部成功并关闭连接后，才持久解除本库的待首开记录
+        from . import data_dir as _data_dir_mod
+        _data_dir_mod.mark_db_opened_verified(self.path)
 
-    # 2026-11-30：状态从 10 个精简到 4 个（Open / In Progress / Blocked / Closed）。
+    # 状态从 10 个精简到 4 个（Open / In Progress / Blocked / Closed）。
     # 旧值就地折算，跑多少遍都一样（只改旧值，新值不动）。
     LEGACY_STATUS = {
         "triaged": "new",
@@ -160,7 +211,7 @@ class SqliteStore:
     NUMBERING_VERSION = "per_project_v1"
 
     def _migrate(self, c) -> None:
-        # 2026-12-05（用户定）：台账只追加 —— 事件内容禁改禁删。
+        # 台账只追加 —— 事件内容禁改禁删。
         # 为什么用触发器而不是"靠自觉"：改历史在 SQLite 层就非法，任何 agent/脚本都绕不过；
         # 署名写错了走 `bt reattribute`（追加 correction 事件），不改旧行。
         # 注意 UPDATE 只锁**内容列**（at / kind / actor / payload）：
@@ -182,12 +233,12 @@ END;
         cols = {r["name"] for r in c.execute("PRAGMA table_info(projects)")}
         if "alias" not in cols:
             c.execute("ALTER TABLE projects ADD COLUMN alias TEXT DEFAULT ''")
-        # 2026-12-02：描述合并字段。旧库补列后，把 env / repro / expected / actual
+        # 描述合并字段。旧库补列后，把 env / repro / expected / actual
         # 一次性并进 description；area 并进 tags（模块 / 测试项改用标签）。
         item_cols = {r["name"] for r in c.execute("PRAGMA table_info(items)")}
         if "description" not in item_cols:
             c.execute("ALTER TABLE items ADD COLUMN description TEXT DEFAULT ''")
-        # 2026-12-03：卡片作者。旧库补列后，用最早一条事件的 actor 回填（建卡人）。
+        # 卡片作者。旧库补列后，用最早一条事件的 actor 回填（建卡人）。
         if "author" not in item_cols:
             c.execute("ALTER TABLE items ADD COLUMN author TEXT DEFAULT ''")
         c.execute(
@@ -196,15 +247,41 @@ END;
             " AND EXISTS (SELECT 1 FROM events WHERE events.item_id=items.id)")
         self._merge_legacy_text(c)
         self._fold_area_into_tags(c)
-        # 2026-12-03：项目自己的卡片类型；编号改成项目内从 #1 开始。
+        # 项目自己的卡片类型；编号改成项目内从 #1 开始。
         self._migrate_types(c)
         self._migrate_numbering(c)
-        # 2026-12-05 #8：类型 / 标签 / 成员可拖动排序 —— 旧库补 pos 列。
+        # 类型 / 标签 / 成员可拖动排序 —— 旧库补 pos 列。
         for table in ("tags", "types", "members"):
             self._ensure_pos(c, table)
-        # 台账 #75（2026-12-19）：类型 / 标签带一句简短描述；老库补列，已存在的先留空
+        # 类型 / 标签带一句简短描述；老库补列，已存在的先留空
         for table in ("tags", "types"):
             self._ensure_description(c, table)
+        # 跨仓库转移的移动记录 / 历史来源列；老库补列不丢数据
+        item_cols = {r["name"] for r in c.execute("PRAGMA table_info(items)")}
+        for col in ("moved_from_project", "moved_from_id", "moved_to_project", "moved_to_id",
+                    "moved_at", "moved_by"):
+            if col not in item_cols:
+                c.execute("ALTER TABLE items ADD COLUMN %s TEXT DEFAULT ''" % col)
+        event_cols = {r["name"] for r in c.execute("PRAGMA table_info(events)")}
+        for col in ("origin_project", "origin_item_id"):
+            if col not in event_cols:
+                c.execute("ALTER TABLE events ADD COLUMN %s TEXT DEFAULT ''" % col)
+        # 复制的历史来源列同样属于事件内容，只追加 / 禁改写；
+        # 只在缺失时建一次，避免普通重开库也改写文件。
+        # transfers 记下附件数，跨库提交后进程硬退出时重试可据此重建审计；
+        # 旧表补列默认 -1（未知），时回退读当前目标附件数。
+        tcols = {r["name"] for r in c.execute("PRAGMA table_info(transfers)")}
+        if "attachments" not in tcols:
+            c.execute("ALTER TABLE transfers ADD COLUMN attachments INTEGER NOT NULL DEFAULT -1")
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger'"
+                         " AND name='ev_no_update_origin'").fetchone():
+            c.execute("""
+CREATE TRIGGER ev_no_update_origin
+BEFORE UPDATE OF origin_project, origin_item_id ON events
+BEGIN
+    SELECT RAISE(ABORT, '事件只追加，不许改写历史（署名错了用 bt reattribute 追加更正）');
+END;
+""")
 
     @staticmethod
     def _ensure_pos(c, table: str) -> None:
@@ -328,17 +405,43 @@ END;
                 c.execute("UPDATE attachments SET rel_path=? WHERE id=?",
                           (new_prefix + rel[len(old_prefix):], a["id"]))
 
-    def _conn(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.path, timeout=10)
-        c.row_factory = sqlite3.Row
-        return c
+    def _conn(self):
+        return _CloseConn(self.path)
 
     # ---------- 条目 ----------
     def next_id(self, project: str) -> str:
-        """项目内发号：库内最大编号 +1。跨项目可以重号。"""
+        """项目内发号：库内最大编号 +1。跨项目可以重号；转移后源卡保留，旧号永不复用。"""
         with self._lock, self._conn() as c:
             row = c.execute("SELECT COALESCE(MAX(seq),0) AS m FROM items").fetchone()
             return format_item_id(int(row["m"]) + 1)
+
+    def max_seq(self) -> int:
+        """该项目当前最大编号（只读；跨仓库转移的资格 / 目标发号用）。"""
+        with self._conn() as c:
+            row = c.execute("SELECT COALESCE(MAX(seq),0) AS m FROM items").fetchone()
+        return int(row["m"] or 0)
+
+    def list_transfers(self, item_id: str | None = None,
+                       direction: str | None = None) -> list[dict]:
+        """转移记录。"""
+        sql, args = "SELECT * FROM transfers WHERE 1=1", []
+        if item_id:
+            sql += " AND item_id=?"; args.append(str(item_id))
+        if direction:
+            sql += " AND direction=?"; args.append(str(direction))
+        sql += " ORDER BY id"
+        with self._conn() as c:
+            rows = c.execute(sql, tuple(args)).fetchall()
+        out = []
+        for r in rows:
+            d = {k: r[k] for k in r.keys()}
+            d["id"] = int(d.get("id") or 0)
+            try:
+                d["attachments"] = int(d.get("attachments") if d.get("attachments") is not None else -1)
+            except (TypeError, ValueError):
+                d["attachments"] = -1
+            out.append(d)
+        return out
 
     def save(self, item: Item) -> None:
         vals = self._row(item, id_seq(item.id))
@@ -403,23 +506,73 @@ END;
     # ---------- 事件 ----------
     def add_event(self, item_id: str, event: Event) -> None:
         with self._lock, self._conn() as c:
-            c.execute("INSERT INTO events (item_id, at, kind, actor, payload) VALUES (?,?,?,?,?)",
+            c.execute("INSERT INTO events (item_id, at, kind, actor, payload,"
+                      " origin_project, origin_item_id) VALUES (?,?,?,?,?,?,?)",
                       (item_id, event.at, event.kind, event.actor,
-                       json.dumps(event.payload, ensure_ascii=False)))
+                       json.dumps(event.payload, ensure_ascii=False),
+                       event.origin_project, event.origin_item_id))
 
     def events(self, item_id: str) -> list[Event]:
         with self._conn() as c:
             rows = c.execute("SELECT * FROM events WHERE item_id=? ORDER BY rowid_",
                              (item_id,)).fetchall()
         return [Event(at=r["at"], kind=r["kind"], actor=r["actor"],
-                      payload=json.loads(r["payload"] or "{}")) for r in rows]
+                      payload=json.loads(r["payload"] or "{}"),
+                      origin_project=(r["origin_project"] or ""),
+                      origin_item_id=(r["origin_item_id"] or "")) for r in rows]
+
+    def events_for_items(self, item_ids) -> dict[str, list[Event]]:
+        """一次取回多张卡片的事件（按 item_id 分组，写入顺序）； 未读批量用。"""
+        ids = [str(i) for i in (item_ids or ())]
+        if not ids:
+            return {}
+        out: dict[str, list[Event]] = {}
+        with self._conn() as c:
+            for i in range(0, len(ids), 400):
+                chunk = ids[i:i + 400]
+                marks = ",".join("?" * len(chunk))
+                rows = c.execute(
+                    "SELECT * FROM events WHERE item_id IN (%s) ORDER BY rowid_" % marks,
+                    tuple(chunk)).fetchall()
+                for r in rows:
+                    out.setdefault(str(r["item_id"]), []).append(
+                        Event(at=r["at"], kind=r["kind"], actor=r["actor"],
+                              payload=json.loads(r["payload"] or "{}"),
+                              origin_project=(r["origin_project"] or ""),
+                              origin_item_id=(r["origin_item_id"] or "")))
+        return out
+
+    def events_between(self, start: str, end: str,
+                       kinds: Sequence[str] | None = None) -> list[tuple[str, Event]]:
+        """某日期区间内的事件 [(item_id, Event)]（按日期前缀比较，写入顺序）。
+
+周报等批量统计一次取回，不再对每条卡片各开一次 SQLite 连接。
+        """
+        sql = "SELECT * FROM events WHERE substr(at,1,10) >= ? AND substr(at,1,10) <= ?"
+        args: list = [str(start), str(end)]
+        if kinds:
+            sql += " AND kind IN (%s)" % ",".join("?" * len(kinds))
+            args += list(kinds)
+        sql += " ORDER BY rowid_"
+        with self._conn() as c:
+            rows = c.execute(sql, tuple(args)).fetchall()
+        return [(r["item_id"], Event(at=r["at"], kind=r["kind"], actor=r["actor"],
+                                     payload=json.loads(r["payload"] or "{}"),
+                                     origin_project=(r["origin_project"] or ""),
+                                     origin_item_id=(r["origin_item_id"] or "")))
+                for r in rows]
 
     def events_since(self, since: str = "", limit: int = 200) -> list[dict]:
-        """给 agent 的增量读取：某个时间点之后的所有事件（连带条目摘要）。"""
+        """给 agent 的增量读取：某个时间点之后的所有事件（连带条目摘要）。
+
+复制到目标仓库的原卡历史事件带 origin_project（仅用于目标卡时间线），
+ 不重复灌进增量事件流；源项目原事件仍在源仓库 feeds 里。
+        """
         sql = """SELECT e.rowid_ AS rid, e.item_id, e.at, e.kind, e.actor, e.payload,
                         i.title, i.status, i.project
                  FROM events e LEFT JOIN items i ON i.id = e.item_id
-                 WHERE e.at >= ? ORDER BY e.at ASC, e.rowid_ ASC"""
+                 WHERE e.at >= ? AND COALESCE(e.origin_project,'') = ''
+                 ORDER BY e.at ASC, e.rowid_ ASC"""
         with self._conn() as c:
             rows = c.execute(sql, (since or "",)).fetchall()
         out = []
@@ -453,10 +606,10 @@ END;
         return [self._attachment(r) for r in rows]
 
     def attachments_for_items(self, item_ids) -> dict[str, list[dict]]:
-        """一次取回多条条目的附件（台账 #69：总览 N 条 = N 次开连接，96 条要 300ms）。
+        """一次取回多条条目的附件。
 
-        返回 {item_id: [attachment, ...]}；没附件的条目不在字典里。
-        SQLite 的参数上限按 999 算，分批查（每批 400）。
+ 返回 {item_id: [attachment, ...]}；没附件的条目不在字典里。
+ SQLite 的参数上限按 999 算，分批查（每批 400）。
         """
         ids = list(dict.fromkeys(str(i) for i in item_ids))
         out: dict[str, list[dict]] = {}
@@ -502,7 +655,7 @@ END;
         with self._lock, self._conn() as c:
             row = c.execute("SELECT description FROM tags WHERE name=?", (name,)).fetchone()
             if row is not None:
-                # 台账 #75：已有标签（历史遗留没描述）补写描述；其它情况不动
+                # 已有标签（历史遗留没描述）补写描述；其它情况不动
                 if description and not str(row["description"] or "").strip():
                     c.execute("UPDATE tags SET description=? WHERE name=?", (description, name))
                 return False
@@ -522,12 +675,12 @@ END;
             return c.execute("DELETE FROM tags WHERE name=?", (name,)).rowcount > 0
 
     def rename_tag(self, old: str, new: str) -> None:
-        """清单改名 + 所有条目上的 tags 数组同步替换（#14）；pos 顺序保持不变。
+        """清单改名 + 所有条目上的 tags 数组同步替换；pos 顺序保持不变。
 
-        台账 #29：条目在用但不在清单里的标签（ls 里「清单=—」的 extra）也要能改名 ——
-        清单行不存在时只改条目；两边都找不到才报「标签不存在」。
-        台账 #76（2026-12-15 用户定）：新名已经在清单里 → 两个标签合并：条目的旧标签换成那个已有标签
-        （本来两个都打过的去重成一个），被改名的清单行删掉，已有标签那一行的 pos 不动。
+条目在用但不在清单里的标签（ls 里「清单=—」的 extra）也要能改名 ——
+ 清单行不存在时只改条目；两边都找不到才报「标签不存在」。
+新名已经在清单里 → 两个标签合并：条目的旧标签换成那个已有标签
+ （本来两个都打过的去重成一个），被改名的清单行删掉，已有标签那一行的 pos 不动。
         """
         with self._lock, self._conn() as c:
             has_old = c.execute("SELECT 1 FROM tags WHERE name=?", (old,)).fetchone() is not None
@@ -599,11 +752,11 @@ END;
             return c.execute("DELETE FROM types WHERE name=?", (name,)).rowcount > 0
 
     def rename_type(self, old: str, new: str) -> None:
-        """清单改名 + 条目 kind 同步替换（#14）；pos 顺序保持不变。
+        """清单改名 + 条目 kind 同步替换；pos 顺序保持不变。
 
-        台账 #76（2026-12-15 用户定）：新名已经在清单里 → 两个卡片类型合并：条目 kind 换成那个
-        已有类型，被改名的清单行删掉，已有类型那一行的 pos 不动。条目在用但不在清单里的额外类型
-        也认（与标签改名口径一致）。
+新名已经在清单里 → 两个卡片类型合并：条目 kind 换成那个
+ 已有类型，被改名的清单行删掉，已有类型那一行的 pos 不动。条目在用但不在清单里的额外类型
+ 也认（与标签改名说明一致）。
         """
         with self._lock, self._conn() as c:
             has_old = c.execute("SELECT 1 FROM types WHERE name=?", (old,)).fetchone() is not None
@@ -642,15 +795,43 @@ END;
 
     def remove_member(self, name: str) -> bool:
         with self._lock, self._conn() as c:
-            return c.execute("DELETE FROM members WHERE name=?", (name,)).rowcount > 0
+            done = c.execute("DELETE FROM members WHERE name=?", (name,)).rowcount > 0
+            row = c.execute("SELECT v FROM meta WHERE k='admin'").fetchone()
+            if done and row and str(row["v"] or "") == str(name):
+                # 直接移除（不经过权限层的旧调用）：管理员跟着空出来，下次按升级规则补
+                c.execute("DELETE FROM meta WHERE k='admin'")
+            return done
+
+    # ---------- 仓库管理员----------
+    def get_admin(self) -> str:
+        with self._conn() as c:
+            row = c.execute("SELECT v FROM meta WHERE k='admin'").fetchone()
+        return str(row["v"] or "").strip() if row else ""
+
+    def set_admin(self, name: str) -> None:
+        with self._lock, self._conn() as c:
+            c.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('admin', ?)",
+                      (str(name or "").strip(),))
+
+    def transfer_admin(self, old: str, new: str) -> None:
+        """原子移交管理员：校验旧管理员仍是 meta 里的那个，再写入新管理员（单事务）。"""
+        old_s, new_s = str(old or "").strip(), str(new or "").strip()
+        with self._lock, self._conn() as c:
+            row = c.execute("SELECT v FROM meta WHERE k='admin'").fetchone()
+            cur = str(row["v"] or "").strip() if row else ""
+            if cur != old_s:
+                raise ValueError("管理员已经变了（当前：%s），请刷新后再试" % (cur or "未设置"))
+            if c.execute("SELECT 1 FROM members WHERE name=?", (new_s,)).fetchone() is None:
+                raise ValueError("「%s」不是这个仓库的成员" % new_s)
+            c.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('admin', ?)", (new_s,))
 
     def merge_member(self, old: str, new: str) -> None:
-        """成员改名 / 合并 + 条目 owner 级联（台账 #84）。
+        """成员改名 / 合并 + 条目 owner 级联 + 管理员跟着改。
 
-        · 仓库里已有 new：删掉 old 这一行（位置留给已有的 new），不重复出现；
-        · 仓库里只有 old：old 行原地改成 new（pos 顺序 / added_at 不变）；
-        · 清单里没有 old、但条目 owner 在用的名字也认：只换 owner；
-        · 这个仓库里两边都没有：什么都不做（池子改名会扫所有仓库，没引用的仓库不用动）。
+ · 仓库里已有 new：删掉 old 这一行（位置留给已有的 new），不重复出现；
+ · 仓库里只有 old：old 行原地改成 new（pos 顺序 / added_at 不变）；
+ · 清单里没有 old、但条目 owner 在用的名字也认：只换 owner；
+ · 管理员是 old → 改成 new（合并后管理员仍是普通用户由上层校验）。
         """
         with self._lock, self._conn() as c:
             has_old = c.execute("SELECT 1 FROM members WHERE name=?", (old,)).fetchone() is not None
@@ -661,6 +842,9 @@ END;
                     c.execute("DELETE FROM members WHERE name=?", (old,))
                 else:
                     c.execute("UPDATE members SET name=? WHERE name=?", (new, old))
+            row = c.execute("SELECT v FROM meta WHERE k='admin'").fetchone()
+            if row and str(row["v"] or "").strip() == str(old).strip():
+                c.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('admin', ?)", (new,))
 
     def reorder_members(self, names) -> None:
         with self._lock, self._conn() as c:
@@ -714,7 +898,13 @@ END;
                     tags=tuple(json.loads(r["tags"] or "[]")),
                     links=tuple(json.loads(r["links"] or "[]")),
                     created_at=r["created_at"], updated_at=r["updated_at"],
-                    closed_at=r["closed_at"])
+                    closed_at=r["closed_at"],
+                    moved_from_project=(r["moved_from_project"] or ""),
+                    moved_from_id=(r["moved_from_id"] or ""),
+                    moved_to_project=(r["moved_to_project"] or ""),
+                    moved_to_id=(r["moved_to_id"] or ""),
+                    moved_at=(r["moved_at"] or ""),
+                    moved_by=(r["moved_by"] or ""))
 
     @staticmethod
     def _attachment(r: sqlite3.Row) -> dict:

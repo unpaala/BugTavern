@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""台账 #80 / #81（2026-12-20 用户）：
+"""切换视图时的筛选复位与周报仓库筛选。
 
-#80 顶部页签「台账 / 工作台 / 周报」切换视图时，筛选复位为「全部仓库 / 全部状态」；
-#81 周报跟随左侧仓库筛选（切到周报先回全部仓库，在周报内改仓库筛选立即生效）。
+ 顶部页签「台账 / 工作台 / 周报」切换视图时，筛选复位为「全部仓库 / 全部状态」；
+ 周报跟随左侧仓库筛选（切到周报先回全部仓库，在周报内改仓库筛选立即生效）。
 
 app.js 里的 resetFilterState / weekQuery 是纯函数：从源码抠出来交给 node 实测；
 另外直接调 /api/week 验证后端按 project 过滤（UI 传的就是这个参数）。
@@ -79,12 +79,13 @@ def test_week_query_carries_project_filter():
 
 def test_ui_wiring_for_both_cards():
     src = open(APP_JS, encoding="utf-8").read()
-    # #80：顶部页签按钮带 resetFilters；switchView 复位并同步侧栏
+    # 顶部页签按钮带 resetFilters；switchView 复位并同步侧栏
     assert "switchView(b.dataset.view, {resetFilters: true})" in src
     assert "if (opts.resetFilters)" in src and "resetFilterState(state)" in src
     assert "refreshStatusCounts()" in src
-    # #81：周报请求带 project；左侧仓库点击在周报里会重算
-    assert 'api("/api/week" + weekQuery(state.project))' in src
+    # 周报请求带 project；左侧仓库点击在周报里会重算
+    # 周报请求同时带可选时间段（state.weekStart / state.weekEnd）
+    assert 'api("/api/week" + weekQuery(state.project, state.weekStart, state.weekEnd))' in src
     assert re.search(r'if \(state\.view === "mine"\) loadMine\(\);[^\n]*\n\s*'
                      r'else if \(state\.view === "week"\) loadWeek\(\);', src)
 
@@ -93,18 +94,21 @@ def test_api_week_filters_by_project():
     """后端 /api/week?project= 只返回所选仓库的数据（没传 = 全部仓库）。"""
     from adapters import web_api
     from adapters.multi_store import MultiStore
+    from adapters.user_settings import UserSettings
     from adapters.workspaces import Workspaces
     from core.items.use_case import ItemBoard
     from core.projects.model import Project
 
     with tempfile.TemporaryDirectory() as td:
+        # 接口需要登录身份（本机记住的用户名）；仓库创建人是成员 + 管理员
+        UserSettings(os.path.join(td, "settings.json")).save(user_name="owner")
         ms = MultiStore(Workspaces(os.path.join(td, "workspaces.json")))
         for code in ("A", "B"):
             ms.add_project(Project(code=code, name=code),
                            db_path=os.path.join(td, "projects", code))
         board = ItemBoard(ms, lambda: "2026-12-19T10:00:00")
-        board.create("A", "甲仓库的卡", owner="我")
-        board.create("B", "乙仓库的卡", owner="我")
+        board.create("A", "甲仓库的卡", owner="owner")
+        board.create("B", "乙仓库的卡", owner="owner")
 
         orig = web_api.UserSettings
         web_api.UserSettings = lambda: orig(os.path.join(td, "settings.json"))

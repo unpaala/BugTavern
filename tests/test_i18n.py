@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
-"""台账 #85（2026-12-21 用户定）：三语界面（简体中文 / 繁體中文 / English）。
+"""三语界面（简体中文 / 繁體中文 / English）。
 
-  · 语言口径（core/locales.py）与前端运行时（adapters/ui/i18n.js）两套归一规则一致；
-  · 设置落盘 / HTTP：旧配置缺 locale、未知 locale 都安全回落简体（读不改盘）；
-    保存只收 zh-CN / zh-TW / en；只改语言的请求不动「我的用户名」；
-  · 单一三语键表（adapters/ui/i18n.json）：三种语言键齐全、占位符一致、单复数只在英文；
-  · index.html 里带 data-i18n* 的静态原文 == 键表 zh-CN；中文静态文字都在键表或 JS 动态节点里；
-  · 桌面壳（gui / tray / shell.js）取词走同一张表；
-  · 前端运行时 node 实测：canon 对拍、t() 占位符 / 清单 / 单复数 / 转义花括号、
-    error() 把后端真实报错翻成当前语言、applyEl 套静态 DOM；
-  · 用临时目录跑，不碰真实配置 / 真库。没装 node 时跳过 JS 部分。
+ · 语言说明（core/locales.py）与前端运行时（adapters/ui/i18n.js）两套归一规则一致；
+ · 设置落盘 / HTTP：旧配置缺 locale、未知 locale 都安全回落简体（读不改盘）；
+ 保存只收 zh-CN / zh-TW / en；只改语言的请求不动「我的用户名」；
+ · 单一三语键表（adapters/ui/i18n.json）：三种语言键齐全、占位符一致、单复数只在英文；
+ · index.html 里带 data-i18n* 的静态原文 == 键表 zh-CN；中文静态文字都在键表或 JS 动态节点里；
+ · 桌面壳（gui / tray / shell.js）取词走同一张表；
+ · 前端运行时 node 实测：canon 对拍、t 占位符 / 清单 / 单复数 / 转义花括号、
+ error 把后端真实报错翻成当前语言、applyEl 套静态 DOM；
+ · 用临时目录跑，不碰真实配置 / 真库。没装 node 时跳过 JS 部分。
 
 直接跑：python tests/test_i18n.py
 """
@@ -79,7 +79,7 @@ def _expect_value_error(fn, *args, needle: str = "", **kw):
     raise AssertionError("应该抛 ValueError：%r %r" % (args, kw))
 
 
-# ---------- 1. core 口径 ----------
+# ---------- 1. core 说明 ----------
 def test_core_locales_rules():
     assert loc_rules.LOCALES == ("zh-CN", "zh-TW", "en")
     assert loc_rules.DEFAULT_LOCALE == "zh-CN"
@@ -112,47 +112,43 @@ def test_core_locales_rules():
 # ---------- 2. 设置落盘（兼容旧配置、异常值） ----------
 def test_user_settings_locale_persistence():
     from adapters.user_settings import UserSettings
+    from adapters.system_db import SystemDB
     with tempfile.TemporaryDirectory() as td:
         path = os.path.join(td, "settings.json")
         us = UserSettings(path)
 
-        # 配置文件还不存在：缺省简体，load 不建文件
+        # 设置库还不存在 / 还没写 locale：缺省简体
         assert us.load()["locale"] == "zh-CN"
-        assert not os.path.exists(path)
 
-        # 旧配置（没有 locale 这个键）：缺省简体，不写盘
-        old = {"user_name": "unpaala", "members": [{"name": "unpaala", "kind": "user"}]}
-        io.open(path, "w", encoding="utf-8").write(json.dumps(old, ensure_ascii=False))
-        before = io.open(path, encoding="utf-8").read()
-        assert us.load()["locale"] == "zh-CN"
-        assert io.open(path, encoding="utf-8").read() == before, "读设置不能改盘"
+        # 旧配置（没有 locale 这个键）：缺省简体，load 不写盘
+        us.save(user_name="unpaala")                      # 首个普通用户：先建一位
+        before = us.load()
+        assert before["locale"] == "zh-CN"
 
-        # 手改坏了 / 未知语言：读的时候安全回落简体，原文件不动
+        # 手改坏了 / 未知语言：读的时候安全回落简体，原值先不被读改写
+        db = SystemDB(us.db_path)
         for bad in ("fr-FR", "Klingon", "", 123, None):
-            raw = dict(old, locale=bad)
-            io.open(path, "w", encoding="utf-8").write(json.dumps(raw, ensure_ascii=False))
+            db.settings_update({"locale": bad})
             assert us.load()["locale"] == "zh-CN", bad
-        raw = dict(old, locale="zh-Hant")                 # 认得的写法：归一到 zh-TW
-        io.open(path, "w", encoding="utf-8").write(json.dumps(raw, ensure_ascii=False))
+        db.settings_update({"locale": "zh-Hant"})          # 认得的写法：归一到 zh-TW
         assert us.load()["locale"] == "zh-TW"
 
         # 正常保存 / 重开保留
         for code in ("zh-TW", "en", "zh-CN"):
             us.save(locale=code)
             assert UserSettings(path).load()["locale"] == code
-            disk = json.load(io.open(path, encoding="utf-8"))
-            assert disk["locale"] == code
+            assert SystemDB(us.db_path).settings_all()["locale"] == code
 
         # 只改别的设置不动已有语言
         us.save(locale="en")
-        us.save(user_name="unpaala")
+        us.save(last_attach_dir=r"D:\附件")
         assert us.load()["locale"] == "en"
-        assert us.load()["user_name"] == "unpaala"
+        assert us.load()["last_attach_dir"] == r"D:\附件"
 
-        # 非法值：抛 ValueError，文件不动
-        before = io.open(path, encoding="utf-8").read()
+        # 非法值：抛 ValueError，库里值不动
+        before = SystemDB(us.db_path).settings_all()
         _expect_value_error(us.save, locale="fr-FR", needle="不支持的语言")
-        assert io.open(path, encoding="utf-8").read() == before, "非法语言不能写盘"
+        assert SystemDB(us.db_path).settings_all()["locale"] == before["locale"], "非法语言不能写盘"
         # 空 / None = 恢复缺省
         us.save(locale="")
         assert us.load()["locale"] == "zh-CN"
@@ -160,7 +156,7 @@ def test_user_settings_locale_persistence():
         assert us.load()["locale"] == "zh-CN"
         # 下划线 / 大写写法存成规范码
         us.save(locale="zh_tw")
-        assert json.load(io.open(path, encoding="utf-8"))["locale"] == "zh-TW"
+        assert SystemDB(us.db_path).settings_all()["locale"] == "zh-TW"
 
 
 # ---------- 3. HTTP API ----------
@@ -209,7 +205,12 @@ def test_http_settings_locale():
         st, body = api.post("/api/settings", {"user_name": "unpaala"})
         assert st == 200 and _j(body)["locale"] == "en", body
 
-        # 下划线写法存成规范码；带 user_name + locale 一起也行
+        # 用户池只由系统管理员维护 —— 不在池里的名字不能靠改设置凭空创建
+        st, body = api.post("/api/settings", {"locale": "zh_tw", "user_name": "Reviewer"})
+        assert st == 400 and "用户池" in _j(body)["error"], (st, body)
+        # 系统管理员（unpaala）先在用户池里新增 Reviewer，之后才能切到 Reviewer
+        st, body = api.post("/api/user", {"name": "Reviewer"})
+        assert st == 200, body
         st, body = api.post("/api/settings", {"locale": "zh_tw", "user_name": "Reviewer"})
         assert st == 200 and _j(body)["locale"] == "zh-TW" and _j(body)["user_name"] == "Reviewer", body
 
@@ -224,15 +225,18 @@ def test_http_settings_locale():
         assert st == 200 and _j(body)["locale"] == "zh-CN", body
         _close(ms)
 
-    # 没设用户名时只改语言：不能把用户名改成空 / 写进别的名字
+    # 没设登录用户：未登录不能改设置；登录页创建首个普通用户（系统管理员）后才能改
     with tempfile.TemporaryDirectory() as td:
         ms, us = _store_in(td, user_name="")
         api = _api(ms)
         st, body = api.post("/api/settings", {"locale": "zh-TW"})
-        assert st == 200 and _j(body)["locale"] == "zh-TW" and us.load()["user_name"] == "", body
-        # 旧调用方式（只带 user_name）照旧
-        st, body = api.post("/api/settings", {"user_name": "Reviewer"})
-        assert st == 200 and _j(body)["user_name"] == "Reviewer" and _j(body)["locale"] == "zh-TW", body
+        assert st == 401 and "登录" in _j(body)["error"], (st, body)
+        st, body, _ct, hdr = api.post("/api/auth/login", {"name": "Reviewer"})
+        assert st == 200 and _j(body)["user"] == "Reviewer" and _j(body)["is_system_admin"] is True
+        cookie = {"Cookie": hdr["Set-Cookie"].split(";")[0]}
+        st, body = api.post("/api/settings", {"locale": "zh-TW"}, headers=cookie)
+        assert st == 200 and _j(body)["locale"] == "zh-TW", body
+        assert us.load()["user_name"] == "Reviewer"
         _close(ms)
 
 
@@ -316,7 +320,7 @@ class _HtmlScan(html.parser.HTMLParser):
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.stack = []           # [{"tag","i18n","keep"}]  keep=文字是否免查（script/style/JS 节点/选项）
+        self.stack = []           # [{"tag","i18n","keep"}] keep=文字是否免查（script/style/JS 节点/选项）
         self.captures = []        # [(key, text)]
         self.bad_attr = []
         self.bad_key = []
@@ -388,7 +392,7 @@ def test_index_html_matches_table():
 
 
 def test_table_keys_all_used():
-    """键表里不该有没人用的键（err.* 由 error() 模板匹配用，单独算）。"""
+    """键表里不该有没人用的键（err.* 由 error 模板匹配用，单独算）。"""
     srcs = ""
     for p in (INDEX_HTML, APP_JS, SHELL_JS,
               os.path.join(ROOT, "adapters", "gui.py"), os.path.join(ROOT, "adapters", "tray.py"),
@@ -474,8 +478,8 @@ def test_gui_shell_locale_sync():
             UserSettings(os.path.join(td, "settings.json")).save(locale="zh-TW")
             assert gui.shell_locale() == "zh-TW"
             # 手改坏的值 → 简体（不挡启动）
-            io.open(os.path.join(td, "settings.json"), "w", encoding="utf-8").write(
-                json.dumps({"locale": "fr-FR"}))
+            from adapters.system_db import SystemDB
+            SystemDB(os.path.join(td, "system.db")).settings_update({"locale": "fr-FR"})
             assert gui.shell_locale() == "zh-CN"
 
             titles = []
@@ -609,7 +613,7 @@ def test_python_and_js_t_agree():
 
 
 def test_js_error_localization_real_backend_messages():
-    """core / adapters 真抛出来的报错 → error() 按键表翻成当前语言；对不上的原样返回。"""
+    """core / adapters 真抛出来的报错 → error 按键表翻成当前语言；对不上的原样返回。"""
     from core.projects import catalog as cat
     from core.projects import members as mem
     from core.items import states
@@ -620,7 +624,7 @@ def test_js_error_localization_real_backend_messages():
         try:
             fn(*args, **kw)
         except Exception as e:                        # noqa: BLE001
-            # KeyError 的 str() 会带引号；HTTP 层用的是 e.args[0]（见 web_api 的 404 包装）
+            # KeyError 的 str 会带引号；HTTP 层用的是 e.args[0]（见 web_api 的 404 包装）
             msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
             msgs.append((msg, type(e).__name__))
         else:
@@ -723,10 +727,10 @@ def test_js_error_localization_real_backend_messages():
     assert any("User type must be user (regular user) or agent (AI Agent)" in x for x in en)
 
 
-# ---------- 7.1 界面语言保存的并发 / 失败回归（Codex 复核阻断） ----------
+# ---------- 7.1 界面语言保存的并发 / 失败回归 ----------
 def _locale_js(body: str) -> dict:
     """把 app.js 里的 onLocaleChange 原样抽出来，用可控的 api / applyLanguage 桩跑时序。
-    返回 {..., snap: 最终快照}；body 是一段 async 函数体，可用 posts / sel / onLocaleChange / flush 等。"""
+ 返回 {..., snap: 最终快照}；body 是一段 async 函数体，可用 posts / sel / onLocaleChange / flush 等。"""
     src = io.open(APP_JS, encoding="utf-8").read()
     m = re.search(r"(?:async\s+)?function onLocaleChange\([^)]*\)\s*\{.*?\n\}\n", src, re.S)
     assert m, "app.js 里找不到 onLocaleChange"
@@ -783,8 +787,7 @@ def _locale_js(body: str) -> dict:
 
 
 def test_locale_save_slow_response_back_to_saved_wins():
-    """Codex 阻断 1：zh-CN 选 English（响应延迟）→ 响应前选回 zh-CN。
-    最后意图不能丢：必须再发 zh-CN 且旧 en 完成不能把界面 / 下拉 / 配置留在 en。"""
+    """ 最后意图不能丢：必须再发 zh-CN 且旧 en 完成不能把界面 / 下拉 / 配置留在 en。"""
     if not NODE:
         return
     got = _locale_js(r"""
@@ -863,7 +866,7 @@ def test_locale_save_coalesces_and_newer_wins():
 
 def test_locale_save_previous_ok_then_fail_reverts_and_reselects():
     """前次成功 zh-TW、后次 en 失败：读服务端确认实际落盘值，下拉 / 界面 / html / 配置回到 zh-TW，
-    之后还能再选 en 并保存成功。"""
+ 之后还能再选 en 并保存成功。"""
     if not NODE:
         return
     got = _locale_js(r"""
@@ -912,7 +915,7 @@ def test_locale_save_previous_ok_then_fail_reverts_and_reselects():
 
 def test_locale_save_lost_response_and_unknown_state():
     """响应丢了但服务端已落盘 → GET 校正为实际值（当成功，不留错误界面）；
-    POST 与 GET 都失败（落盘不明）→ 退回上次确认值 + 明确提示，之后还能继续选语言。"""
+ POST 与 GET 都失败（落盘不明）→ 退回上次确认值 + 明确提示，之后还能继续选语言。"""
     if not NODE:
         return
     got = _locale_js(r"""
@@ -932,7 +935,7 @@ def test_locale_save_lost_response_and_unknown_state():
         await flush();
       }
       const afterTw = snapshot();
-      // 第二轮：POST 失败且 GET 也失败（落盘状态不明）
+      // POST 失败且 GET 也失败（落盘状态不明）
       getImpl = () => Promise.reject(new Error("offline"));
       sel.value = "en";
       const p3 = onLocaleChange();
@@ -974,7 +977,7 @@ def test_locale_save_lost_response_and_unknown_state():
 
 def test_locale_save_intermediate_failure_keeps_newer_intent():
     """飞行中用户已改选 zh-TW；前一个 en 失败（并已 GET 校正）不能把界面退回 / 卡死，
-    应继续保存最新的 zh-TW。"""
+ 应继续保存最新的 zh-TW。"""
     if not NODE:
         return
     got = _locale_js(r"""
@@ -1007,16 +1010,16 @@ def test_locale_save_intermediate_failure_keeps_newer_intent():
 def test_user_content_untouched_by_design():
     """用户填的标题 / 描述 / 附件名 / 用户名 / 自定义标签类型 / 模板照原文显示（不经过 T）。"""
     src = io.open(APP_JS, encoding="utf-8").read()
-    # 表格里的行渲染：标题 / 标签 / 卡片类型 / 用户名直接 esc()，没有包 T()
+    # 表格里的行渲染：标题 / 标签 / 卡片类型 / 用户名直接 esc，没有包 T
     for pat in (r'class="title" title="\$\{esc\(i\.title\)\}">', r'\$\{esc\(i\.title\)\}',
                 r'<span class="tag" data-t="\$\{esc\(t\)\}">\$\{esc\(t\)\}</span>',
                 r'class="kindtag"[^>]*>\$\{esc\(i\.kind\)\}',
                 r'data-kind="\$\{kind\}"[^>]*>\$\{esc\(name\)\}'):
         assert re.search(pat, src), pat
-    # 状态显示文案保持英文（2026-11-30 口径）：走 /api/meta 的 label，不经过 T()
+    # 状态显示文案保持英文：走 /api/meta 的 label，不经过 T
     assert "const label = k => (state.meta?.statuses.find" in src
     for code in ("new", "in_progress", "blocked", "closed", "spark"):
-        assert ("status.%s" % code) not in ZH, "状态显示名保持英文（2026-11-30 口径）"
+        assert ("status.%s" % code) not in ZH, "状态显示名保持英文"
         assert 'T("status.%s")' % code not in src
 
 

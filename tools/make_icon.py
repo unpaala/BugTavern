@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """生成「虫子酒馆 / BugTavern」图标（无需外部素材）。
 
-口径（2026-11-30 用户定）：**去掉外圈描边**；深木圆角底 + 米白虫形，
+说明：**去掉外圈描边**；深木圆角底 + 米白虫形，
 同一符号复用到窗口标题栏品牌位（`adapters/ui/index.html` 的内联 SVG，形状一致）。
 """
 import os
@@ -12,7 +12,7 @@ ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "bugtavern.ico")
 
 BG = (26, 20, 16, 255)
-BUG = (236, 227, 212, 255)   # = 界面 --ink（标题栏那个虫子是米白，图标要对齐，用户 2026-11-30）
+BUG = (236, 227, 212, 255)   # = 界面 --ink
 
 
 def draw(size: int) -> Image.Image:
